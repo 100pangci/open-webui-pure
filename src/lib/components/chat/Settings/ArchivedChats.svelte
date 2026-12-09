@@ -157,7 +157,7 @@
 		selectedChatId = null;
 
 		if ($chatId === id) {
-			await goto('/');
+			await goto('/', { replaceState: true, state: { settings: true } });
 			chatId.set('');
 		}
 
