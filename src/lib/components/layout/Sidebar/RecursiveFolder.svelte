@@ -94,7 +94,8 @@
 		[...items].sort(
 			(a, b) =>
 				Number(isUnreadChat(b)) - Number(isUnreadChat(a)) ||
-				Number(b.updated_at ?? 0) - Number(a.updated_at ?? 0)
+				Number(b.updated_at ?? 0) - Number(a.updated_at ?? 0) ||
+				(a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 		);
 
 	const mergeFolderChats = (items, nextItems) => {
@@ -724,6 +725,8 @@
 
 		if (res) {
 			toast.success($i18n.t('Folder created successfully'));
+			open = true;
+			isExpandedUpdateDebounceHandler();
 			dispatch('update');
 			return true;
 		}
@@ -878,6 +881,7 @@
 								e.stopPropagation();
 							}}
 							on:keydown={(e) => {
+								if (e.isComposing || e.keyCode === 229) return;
 								if (e.key === 'Enter') {
 									e.currentTarget.blur();
 								}

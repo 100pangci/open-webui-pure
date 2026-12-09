@@ -195,7 +195,7 @@
 			return;
 		}
 
-		if (name === '') {
+		if (name.trim() === '') {
 			toast.error($i18n.t('Model Name is required.'));
 			loading = false;
 

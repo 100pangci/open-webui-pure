@@ -6,7 +6,7 @@
 	const { saveAs } = fileSaver;
 
 	import { downloadChatAsPDF } from '$lib/apis/utils';
-	import { copyToClipboard, createMessagesList } from '$lib/utils';
+	import { copyToClipboard, createMessagesList, removeAllDetails } from '$lib/utils';
 	import { getOutputText } from '$lib/components/chat/Messages/structuredOutput';
 
 	import {
@@ -62,7 +62,7 @@
 		const history = chat.chat.history;
 		const messages = createMessagesList(history, history.currentId);
 		const chatText = messages.reduce((a, message, i, arr) => {
-			const content = getOutputText(message.output) || message.content || '';
+			const content = getOutputText(message.output) || removeAllDetails(message.content ?? '');
 			return `${a}### ${message.role.toUpperCase()}\n${content}\n\n`;
 		}, '');
 

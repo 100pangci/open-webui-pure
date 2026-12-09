@@ -182,6 +182,7 @@
 				<div class="flex items-center gap-0.5 shrink-0">
 					<button
 						class="flex gap-1 items-center bg-none border-none transition rounded-md px-1.5 py-0.5 bg-white dark:bg-black"
+						aria-expanded={!collapsed}
 						on:click={collapseCodeBlock}
 					>
 						<div class=" -translate-y-[0.5px]">

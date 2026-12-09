@@ -85,16 +85,16 @@
 					on:click={() => {
 						if (src.startsWith('data:image/')) {
 							const base64Data = src.split(',')[1];
+							const mimeType = src.match(/^data:([^;,]+)/)[1];
 							const blob = new Blob([Uint8Array.from(atob(base64Data), (c) => c.charCodeAt(0))], {
-								type: 'image/png'
+								type: mimeType
 							});
 
-							const mimeType = blob.type || 'image/png';
 							// create file name based on the MIME type, alt should be a valid file name with extension
 							const fileName = `${$i18n
 								.t('Generated Image')
 								.toLowerCase()
-								.replace(/ /g, '_')}.${mimeType.split('/')[1]}`;
+								.replace(/ /g, '_')}.${mimeType.split('/')[1].split(/[+;]/)[0]}`;
 
 							// Use FileSaver to save the blob
 							saveAs(blob, fileName);
@@ -114,7 +114,7 @@
 									const fileName = `${$i18n
 										.t('Generated Image')
 										.toLowerCase()
-										.replace(/ /g, '_')}.${mimeType.split('/')[1]}`;
+										.replace(/ /g, '_')}.${mimeType.split('/')[1].split(/[+;]/)[0]}`;
 
 									// Use FileSaver to save the blob
 									saveAs(blobWithType, fileName);
@@ -155,7 +155,7 @@
 									const fileName = `${$i18n
 										.t('Generated Image')
 										.toLowerCase()
-										.replace(/ /g, '_')}.${mimeType.split('/')[1]}`;
+										.replace(/ /g, '_')}.${mimeType.split('/')[1].split(/[+;]/)[0]}`;
 
 									// Use FileSaver to save the blob
 									saveAs(blobWithType, fileName);

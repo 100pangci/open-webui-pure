@@ -883,8 +883,8 @@
 
 					// If user/settings want compression, pick their preferred size.
 					if (settingsCompression) {
-						width = settings?.imageCompressionSize?.width ?? null;
-						height = settings?.imageCompressionSize?.height ?? null;
+						width = settings?.imageCompressionSize?.width || null;
+						height = settings?.imageCompressionSize?.height || null;
 					}
 
 					// Apply config limits as an upper bound if any
@@ -1183,7 +1183,6 @@
 	bind:value={prompt}
 	bind:inputContent
 	onChange={(content) => {
-		console.log(content);
 		chatInputElement?.setContent(content?.json ?? null);
 	}}
 	onClose={async () => {
@@ -1587,6 +1586,7 @@
 													}}
 													on:keydown={async (e) => {
 														e = e.detail.event;
+														if (e.isComposing || e.keyCode === 229) return;
 
 														const isCtrlPressed = e.ctrlKey || e.metaKey; // metaKey is for Cmd key on Mac
 														const suggestionsContainerElement =

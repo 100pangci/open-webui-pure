@@ -341,7 +341,7 @@ export const verifyOpenAIConnection = async (
 				return res.json();
 			})
 			.catch((err) => {
-				error = `OpenAI: ${err?.error?.message ?? 'Network Problem'}`;
+				error = `OpenAI: ${err?.detail ?? err?.error?.message ?? 'Network Problem'}`;
 				return [];
 			});
 

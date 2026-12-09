@@ -36,7 +36,8 @@
 			<button
 				class="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
 				on:click={() => (collapsed = !collapsed)}
-				aria-label={collapsed ? 'Expand' : 'Collapse'}
+				aria-label={collapsed ? $i18n.t('Expand') : $i18n.t('Collapse')}
+				aria-expanded={!collapsed}
 			>
 				{#if collapsed}
 					<ChevronUp className="w-2.5 h-2.5" />

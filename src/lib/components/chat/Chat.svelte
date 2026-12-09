@@ -1138,7 +1138,7 @@
 			if (message?.role !== 'user') {
 				const messageContent =
 					getOutputText(message?.output) || removeAllDetails(message?.content ?? '');
-				if (!messageContent.trim()) {
+				if (!messageContent.includes('```') && !messageContent.includes('<')) {
 					return;
 				}
 
@@ -2098,14 +2098,14 @@
 		}
 
 		const model = atSelectedModel?.id ?? selectedModels.find((modelId) => modelId);
-		const toastId = toast.loading($i18n.t('Compacting context...'));
+		const toastId = toast.loading($i18n.t('Compacting context...'), { duration: Infinity });
 
 		try {
 			const result = await compactChatById(localStorage.token, $chatId, model);
 			serverContextUsage = result?.context_usage ?? serverContextUsage;
 
 			if (result?.compacted) {
-				toast.success($i18n.t('Context compacted'), { id: toastId });
+				toast.success($i18n.t('Context compacted'), { id: toastId, duration: 4000 });
 			} else {
 				const skippedReason =
 					result?.reason === 'too_short'
@@ -2115,13 +2115,13 @@
 							: result?.reason === 'disabled'
 								? $i18n.t('Context compaction is disabled')
 								: $i18n.t('Nothing to compact');
-				toast.message(skippedReason, { id: toastId });
+				toast.message(skippedReason, { id: toastId, duration: 4000 });
 			}
 
 			await loadChat();
 		} catch (error) {
 			const message = error?.detail ?? error?.message ?? $i18n.t('Context compaction failed');
-			toast.error(message, { id: toastId });
+			toast.error(message, { id: toastId, duration: 4000 });
 		} finally {
 			messageInput?.focus({ preventScroll: true });
 		}
@@ -2139,7 +2139,7 @@
 			);
 			toast.message(
 				currentModels.length
-					? `Current model: ${currentModels.join(', ')}`
+					? $i18n.t('Current model: {{models}}', { models: currentModels.join(', ') })
 					: $i18n.t('Model not selected')
 			);
 			messageInput?.setText('');
@@ -2150,7 +2150,7 @@
 
 		const model = $models.find((model) => model.id === modelId);
 		if (!model) {
-			toast.error(`Model not found: ${modelId}`);
+			toast.error($i18n.t('Model not found: {{modelId}}', { modelId }));
 			messageInput?.setText('');
 			prompt = '';
 			messageInput?.focus({ preventScroll: true });
@@ -2160,7 +2160,7 @@
 		atSelectedModel = undefined;
 		selectedModels = [model.id];
 		saveSessionSelectedModels();
-		toast.success(`Model switched to: ${model.id}`);
+		toast.success($i18n.t('Model switched to: {{modelId}}', { modelId: model.id }));
 		messageInput?.setText('');
 		prompt = '';
 		messageInput?.focus({ preventScroll: true });
@@ -2191,7 +2191,7 @@
 			return;
 		}
 
-		const toastId = toast.loading($i18n.t('Forking chat...'));
+		const toastId = toast.loading($i18n.t('Forking chat...'), { duration: Infinity });
 
 		try {
 			const result = await forkChatById(
@@ -2205,12 +2205,12 @@
 					await goto(`/c/${result.id}`);
 					await refreshChatList(localStorage.token, { refreshPinned: true });
 				}
-				toast.success($i18n.t('Chat forked'), { id: toastId });
+				toast.success($i18n.t('Chat forked'), { id: toastId, duration: 4000 });
 			} else {
-				toast.error($i18n.t('Failed to fork chat'), { id: toastId });
+				toast.error($i18n.t('Failed to fork chat'), { id: toastId, duration: 4000 });
 			}
 		} catch (error) {
-			toast.error(`${error}`, { id: toastId });
+			toast.error(`${error}`, { id: toastId, duration: 4000 });
 		} finally {
 			messageInput?.focus({ preventScroll: true });
 		}
@@ -2961,15 +2961,15 @@
 
 		if (history.messages[message.id].done == true) {
 			const responseMessage = history.messages[message.id];
-			responseMessage.done = false;
-			responseMessage.error = null;
-			await tick();
-
 			const model = $models
 				.filter((m) => m.id === (responseMessage?.selectedModelId ?? responseMessage.model))
 				.at(0);
 
 			if (model) {
+				responseMessage.done = false;
+				responseMessage.error = null;
+				await tick();
+
 				await sendMessageSocket(
 					model,
 					createMessagesList(history, responseMessage.id),
@@ -2978,6 +2978,8 @@
 					_chatId,
 					{ continueResponse: true }
 				);
+			} else {
+				toast.error($i18n.t('Model not found'));
 			}
 		}
 	};

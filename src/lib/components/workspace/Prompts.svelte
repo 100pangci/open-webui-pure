@@ -150,6 +150,7 @@
 			sortKey = key;
 			sortDirection = key === 'updated_at' ? 'desc' : 'asc';
 		}
+		page = 1;
 	};
 
 	const openPrompt = (prompt) => {
@@ -433,15 +434,16 @@
 
 			const reader = new FileReader();
 			reader.onload = async (event) => {
-				const savedPrompts = JSON.parse(event.target.result);
-				console.log(savedPrompts);
-
 				try {
+					const savedPrompts = JSON.parse(event.target.result);
+					console.log(savedPrompts);
+
 					for (const prompt of savedPrompts) {
 						await createNewPrompt(localStorage.token, {
 							command: prompt.command,
 							name: prompt.name,
-							content: prompt.content
+							content: prompt.content,
+							tags: prompt.tags
 						}).catch((error) => {
 							toast.error(typeof error === 'string' ? error : JSON.stringify(error));
 							return null;
@@ -450,6 +452,8 @@
 
 					page = 1;
 					await getPromptList();
+				} catch {
+					toast.error($i18n.t('Invalid JSON file'));
 				} finally {
 					importFiles = null;
 					promptsImportInputElement.value = '';
