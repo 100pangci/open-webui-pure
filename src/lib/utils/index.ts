@@ -1029,6 +1029,7 @@ export const removeDetails = (content, types) => {
 };
 
 export const removeAllDetails = (content) => {
+	if (!/<details/i.test(content)) return content.trim();
 	// First pass: strip <details> blocks on the full string before code-fence
 	// splitting, so blocks whose body contains triple backticks are caught.
 	// (replaceOutsideCode splits on ``` fences, which breaks the <details>

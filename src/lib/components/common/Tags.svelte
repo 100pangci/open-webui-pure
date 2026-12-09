@@ -107,6 +107,7 @@
 					positionPopup();
 				}}
 				on:keydown={(event) => {
+					if (event.isComposing || event.keyCode === 229) return;
 					if (event.key === 'Enter' || event.key === ' ') {
 						event.preventDefault();
 						addTag();

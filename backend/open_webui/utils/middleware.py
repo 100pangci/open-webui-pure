@@ -551,7 +551,7 @@ def get_images_from_messages(message_list):
 
     for message in reversed(message_list):
         message_images = []
-        for file in message.get('files', []):
+        for file in message.get('files') or []:
             if file.get('type') == 'image':
                 message_images.append(file.get('url'))
             elif file.get('content_type', '').startswith('image/'):
@@ -1137,9 +1137,9 @@ async def background_tasks_handler(ctx):
 
             if is_saved_chat_id(metadata.get('chat_id')):  # Only update titles and tags for saved chats
                 if TASKS.TITLE_GENERATION in tasks:
-                    user_message = get_last_user_message(messages)
-                    if user_message and len(user_message) > 100:
-                        user_message = user_message[:100] + '...'
+                    user_message = (get_last_user_message(messages) or '').strip()
+                    if len(user_message) > 100:
+                        user_message = user_message[:100].rstrip() + '...'
 
                     title = None
                     if tasks[TASKS.TITLE_GENERATION]:
@@ -1174,10 +1174,11 @@ async def background_tasks_handler(ctx):
                             except Exception as e:
                                 title = ''
 
-                            if not title:
-                                title = messages[0].get('content', user_message)
-
-                            updated = await Chats.update_chat_title_by_id(metadata['chat_id'], title)
+                            if not isinstance(title, str) or not title.strip():
+                                title = user_message
+                            updated = None
+                            if title:
+                                updated = await Chats.update_chat_title_by_id(metadata['chat_id'], title)
 
                             # The chat may have been deleted while the title was generated.
                             if updated:
@@ -1188,8 +1189,13 @@ async def background_tasks_handler(ctx):
                                     }
                                 )
 
-                    if title == None and len(messages) == 2 and (not messages_map or len(messages_map) <= 2):
-                        title = messages[0].get('content', user_message)
+                    if (
+                        title is None
+                        and user_message
+                        and len(messages) == 2
+                        and (not messages_map or len(messages_map) <= 2)
+                    ):
+                        title = user_message
 
                         updated = await Chats.update_chat_title_by_id(metadata['chat_id'], title)
 
@@ -2739,7 +2745,7 @@ async def process_chat_payload(request, form_data, user, metadata, model):
             for message in form_data['messages']:
                 image_files = [
                     f
-                    for f in message.get('files', [])
+                    for f in (message.get('files') or [])
                     if f.get('type') == 'image' or (f.get('content_type') or '').startswith('image/')
                 ]
                 if message.get('role') == 'user' and image_files:

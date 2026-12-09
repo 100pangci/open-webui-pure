@@ -84,6 +84,7 @@ async def get_all_models(request, refresh: bool = False, user: UserModel = None)
         base_model_lookup[model['id']] = model
 
     existing_ids = {m['id'] for m in models}
+    inactive_ids = set()
 
     for custom_model in custom_models:
         if custom_model.base_model_id is None:
@@ -102,7 +103,7 @@ async def get_all_models(request, refresh: bool = False, user: UserModel = None)
                         if 'params' in model['info']:
                             del model['info']['params']
                 else:
-                    models = [m for m in models if m is not model]
+                    inactive_ids.add(id(model))
 
         elif custom_model.is_active:
             if custom_model.id in existing_ids:
@@ -139,6 +140,8 @@ async def get_all_models(request, refresh: bool = False, user: UserModel = None)
             model['info'] = info
 
             models.append(model)
+
+    models = [model for model in models if id(model) not in inactive_ids]
 
     # Apply global model defaults to all models
     # Per-model overrides take precedence over global defaults

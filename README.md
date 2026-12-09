@@ -203,7 +203,7 @@ the retained-import checks (`.github/workflows/pure-sync-check.yaml`).
 ## Upstream sync
 
 Pure is based on upstream Open WebUI v0.11.3 and currently includes the
-retained fixes through v0.13.5. Security fixes and bug fixes from upstream
+retained fixes through v0.14.0. Security fixes and bug fixes from upstream
 are welcome, but every sync must keep the subtraction intact:
 do not import a module, dependency or configuration entry whose feature is
 listed under [Removed](#removed). See [`HANDOFF.md`](./HANDOFF.md) for the

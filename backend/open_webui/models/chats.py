@@ -2293,7 +2293,7 @@ class ChatTable:
             result = await session.execute(stmt)
             all_chats = result.scalars().all()
 
-            log.info('The number of chats: %s', len(all_chats))
+            log.debug('The number of chats: %s', len(all_chats))
 
             # Validate and return chats
             return [ChatModel.model_validate(chat) for chat in all_chats]
@@ -2401,7 +2401,6 @@ class ChatTable:
             stmt = (
                 select(Chat)
                 .filter(Chat.folder_id.in_(folder_ids), Chat.user_id == user_id)
-                .filter(or_(Chat.pinned == False, Chat.pinned == None))
                 .filter_by(archived=False)
                 .where(Chat.meta['internal'].as_boolean().is_not(True))
                 .order_by(Chat.updated_at.desc())
@@ -2584,7 +2583,7 @@ class ChatTable:
             result = await session.execute(stmt.where(Chat.meta['internal'].as_boolean().is_not(True)))
             count = result.scalar()
 
-            log.info("Count of chats for folder '%s': %s", folder_id, count)
+            log.debug("Count of chats for folder '%s': %s", folder_id, count)
             return count
 
     async def count_chats_by_folder_ids_and_user_id(
@@ -2598,7 +2597,7 @@ class ChatTable:
             result = await session.execute(stmt.where(Chat.meta['internal'].as_boolean().is_not(True)))
             count = result.scalar()
 
-            log.info("Count of chats for folders '%s': %s", folder_ids, count)
+            log.debug("Count of chats for folders '%s': %s", folder_ids, count)
             return count
 
     async def delete_tag_by_id_and_user_id_and_tag_name(
@@ -2757,13 +2756,13 @@ class ChatTable:
         from open_webui.utils.access_control.files import has_access_to_file
 
         user = await Users.get_user_by_id(user_id, db=db)
+        file_owner_ids = await Files.get_owner_ids_by_file_ids(file_ids, db=db)
         accessible_file_ids = []
         for file_id in file_ids:
-            file = await Files.get_file_by_id(file_id, db=db)
-            if not file:
+            if file_id not in file_owner_ids:
                 continue
             if (
-                file.user_id == user_id
+                file_owner_ids[file_id] == user_id
                 or (user and user.role == 'admin')
                 or (user and await has_access_to_file(file_id, 'read', user, db=db))
             ):
@@ -2817,13 +2816,19 @@ class ChatTable:
         except Exception:
             return False
 
-    async def get_shared_chat_ids_by_file_id(self, file_id: str, db: AsyncSession | None = None) -> list[str]:
-        """Return IDs of chats that contain this file and have an active share link."""
+    async def get_shared_chat_ids_by_file_id(
+        self, file_id: str, owner_id: str, db: AsyncSession | None = None
+    ) -> list[str]:
+        """Return shared chats where the file owner owns the chat or attached the file."""
         async with get_async_db_context(db) as session:
             result = await session.execute(
                 select(Chat.id)
                 .join(ChatFile, Chat.id == ChatFile.chat_id)
-                .filter(ChatFile.file_id == file_id, Chat.share_id.isnot(None))
+                .filter(
+                    ChatFile.file_id == file_id,
+                    Chat.share_id.isnot(None),
+                    or_(Chat.user_id == owner_id, ChatFile.user_id == owner_id),
+                )
             )
             return [row[0] for row in result.all()]
 

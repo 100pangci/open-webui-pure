@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.0] - 2026-12-09
+
+### Changed
+
+- Sync retained fixes from upstream v0.14.0 and the `dev` branch through `b0bc1f8e6`. Pure keeps its feature boundary, dependency set and migration history; per-commit decisions and validation are recorded in [`docs/upstream-audit/2026-12-09-summary.md`](./docs/upstream-audit/2026-12-09-summary.md).
+- Treat lookups by email as case-insensitive in one query, keep the login flow from announcing failures before display settings load, and stop per-request traces from flooding INFO logs.
+
+### Fixed
+
+- Return a 503 from `/health/db` instead of a 500 with a traceback when the database is down, and keep model-list, upload and transcription logs at debug level.
+- Scope shared-chat and attachment access to the file owner, prune folders when their files or knowledge entries are deleted, and avoid loading every file body just to check access or render the file list.
+- Add stable tiebreakers to paged-list ordering, trim long chat titles from the first user message, tolerate older chats whose `files` field is missing, and return the final status for synchronous uploads.
+- Reuse HTTP sessions for OpenAI model listing and connection checks, normalize image-editing photos off the event loop, and filter disabled models before the model list is returned.
+- In the frontend, keep IME composition from submitting or closing early, preserve imported prompt tags, stop blank version counters and failed status dialogs from breaking the page, and keep compaction toasts visible until compaction finishes.
+- Make paged lists reset to the same page after sorting, truncate long titles and folder names safely, and keep sign-out in one tab from leaving other tabs signed in.
+- Download previews with the correct image extension, copy older chats without raw reasoning markup, and avoid Safari/iPad stalls from eager tooltips and loading animations.
+
 ## [0.13.7] - 2026-11-28
 
 ### Changed

@@ -185,11 +185,16 @@ else:
     session_aquire_func = session_release_func = session_renew_func = lambda: True
 
 
-def get_session_pool_batches():
+async def get_session_pool_batches():
     """All session pool entries, in bounded batches for the Redis backing."""
     if WEBSOCKET_MANAGER == 'redis':
-        return SESSION_POOL.scan_batches()
-    return [list(SESSION_POOL.items())]
+        batches = SESSION_POOL.scan_batches()
+        while True:
+            batch = await asyncio.to_thread(next, batches, None)
+            if batch is None:
+                return
+            yield batch
+    yield list(SESSION_POOL.items())
 
 
 async def periodic_session_pool_cleanup():
@@ -209,7 +214,7 @@ async def periodic_session_pool_cleanup():
                     break
 
                 now = int(time.time())
-                for batch in get_session_pool_batches():
+                async for batch in get_session_pool_batches():
                     expired = [
                         sid
                         for sid, entry in batch
@@ -293,14 +298,14 @@ app = socketio.ASGIApp(
 )
 
 
-def get_models_in_use():
+async def get_models_in_use():
     # List models that are currently in use
-    models_in_use = list(USAGE_POOL.keys())
+    models_in_use = list(await asyncio.to_thread(USAGE_POOL.keys))
     return models_in_use
 
 
-def get_user_id_from_session_pool(sid):
-    user = SESSION_POOL.get(sid)
+async def get_user_id_from_session_pool(sid):
+    user = await asyncio.to_thread(SESSION_POOL.get, sid)
     if user:
         return user['id']
     return None
@@ -320,10 +325,14 @@ def get_session_ids_from_room(room):
     return list(members) if members else []
 
 
-def get_session_ids_by_user_id(user_id: str) -> list[str]:
+async def get_session_ids_by_user_id(user_id: str) -> list[str]:
     """Get known session IDs for a user across the local rooms and shared session pool."""
     session_ids = set(get_session_ids_from_room(f'user:{user_id}'))
-    session_ids.update(sid for sid, entry in SESSION_POOL.items() if entry and entry.get('id') == user_id)
+    session_ids.update(
+        sid
+        for sid, entry in (await asyncio.to_thread(lambda: list(SESSION_POOL.items())))
+        if entry and entry.get('id') == user_id
+    )
     return list(session_ids)
 
 
@@ -372,7 +381,7 @@ async def disconnect_user_sessions(user_id: str):
     The client will automatically reconnect and re-authenticate with
     fresh data from the database.
     """
-    session_ids = get_session_ids_by_user_id(user_id)
+    session_ids = await get_session_ids_by_user_id(user_id)
     for sid in session_ids:
         try:
             await sio.disconnect(sid)
@@ -675,7 +684,7 @@ async def get_event_call(request_info):
                     event_data = {**event_data, 'data': {**event_data['data'], 'session_id': session_id}}
 
         # session_id is client-supplied; only the requesting user's own live session may be targeted.
-        session = SESSION_POOL.get(session_id)
+        session = await asyncio.to_thread(SESSION_POOL.get, session_id)
         if session is None or session.get('id') != request_info.get('user_id'):
             log.warning(f'Event caller: session {session_id} not owned by requesting user or disconnected')
             return {'error': 'Client session disconnected.'}

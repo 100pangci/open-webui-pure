@@ -947,6 +947,7 @@
 								.replace(/<p><\/p>/g, '<br/>')
 								.replace(/ {2,}/g, (m) => m.replace(/ /g, '\u00a0'))
 						)
+						.replace(/^ {2}$/gm, '')
 						.replace(/\u00a0/g, ' ');
 				} else {
 					mdValue = turndownService
@@ -959,6 +960,7 @@
 								// Replace tabs with non-breaking spaces (preserve indentation)
 								.replace(/\t/g, '\u00a0\u00a0\u00a0\u00a0') // 1 tab = 4 spaces
 						)
+						.replace(/^ {2}$/gm, '')
 						// Convert non-breaking spaces back to regular spaces for markdown
 						.replace(/\u00a0/g, ' ');
 				}
@@ -1330,6 +1332,7 @@
 					(m) => m.replace(/ /g, '\u00a0')
 				)
 			)
+			.replace(/^ {2}$/gm, '')
 			.replace(/\u00a0/g, ' ');
 
 		if (value === '') {

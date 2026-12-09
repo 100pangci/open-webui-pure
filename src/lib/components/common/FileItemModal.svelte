@@ -214,7 +214,7 @@
 					</div>
 				{:else if selectedTab === ''}
 					{#if item?.file?.data}
-						{@const rawContent = (item?.file?.data?.content ?? '').trim() || 'No content'}
+						{@const rawContent = (item?.file?.data?.content ?? '').trim() || $i18n.t('No content')}
 						{@const isTruncated =
 							($settings?.renderMarkdownInPreviews ?? true) &&
 							rawContent.length > CONTENT_PREVIEW_LIMIT &&
@@ -246,7 +246,7 @@
 							</div>
 						{/if}
 					{:else if item?.content}
-						{@const rawContent = (item?.content ?? '').trim() || 'No content'}
+						{@const rawContent = (item?.content ?? '').trim() || $i18n.t('No content')}
 						{@const isTruncated =
 							($settings?.renderMarkdownInPreviews ?? true) &&
 							rawContent.length > CONTENT_PREVIEW_LIMIT &&

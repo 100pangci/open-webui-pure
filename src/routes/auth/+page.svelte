@@ -9,6 +9,8 @@
 	import { page } from '$app/stores';
 
 	import { getBackendConfig } from '$lib/apis';
+	import { getUserSettings } from '$lib/apis/users';
+	import { setAppFontFamily, setTextScale } from '$lib/utils/text-scale';
 	import {
 		ldapUserSignIn,
 		getSessionUser,
@@ -47,6 +49,15 @@
 	const setSessionUser = async (sessionUser, redirectPath: string | null = null) => {
 		if (sessionUser) {
 			console.log(sessionUser);
+			if (sessionUser.token) {
+				try {
+					const userSettings = await getUserSettings(sessionUser.token);
+					setTextScale(userSettings?.ui?.textScale ?? 1);
+					setAppFontFamily(userSettings?.ui?.fontFamily ?? null);
+				} catch (error) {
+					console.error('Failed to load Interface settings:', error);
+				}
+			}
 			toast.success($i18n.t(`You're now logged in.`));
 			if (sessionUser.token) {
 				localStorage.token = sessionUser.token;

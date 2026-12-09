@@ -122,6 +122,7 @@
 				aria-label={$i18n.t('Ask a question')}
 				bind:value={floatingInputValue}
 				on:keydown={(e) => {
+					if (e.isComposing || e.keyCode === 229) return;
 					if (e.key === 'Enter') {
 						actionHandler(selectedAction?.id);
 					}

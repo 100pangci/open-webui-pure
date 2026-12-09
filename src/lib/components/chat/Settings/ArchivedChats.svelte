@@ -120,7 +120,7 @@
 			direction = direction === 'asc' ? 'desc' : 'asc';
 		} else {
 			orderBy = key;
-			direction = 'asc';
+			direction = key === 'updated_at' ? 'desc' : 'asc';
 		}
 
 		await loadChats();
@@ -157,7 +157,7 @@
 		selectedChatId = null;
 
 		if ($chatId === id) {
-			await goto('/');
+			await goto('/', { replaceState: true, state: { settings: true } });
 			chatId.set('');
 		}
 

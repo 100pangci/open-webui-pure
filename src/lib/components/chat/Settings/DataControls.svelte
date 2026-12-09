@@ -37,7 +37,13 @@
 
 		let reader = new FileReader();
 		reader.onload = (event) => {
-			let chats = JSON.parse(event.target.result);
+			let chats;
+			try {
+				chats = JSON.parse(event.target.result);
+			} catch {
+				toast.error($i18n.t('Invalid file format.'));
+				return;
+			}
 			console.log(chats);
 			if (getImportOrigin(chats) == 'openai') {
 				try {
@@ -81,7 +87,9 @@
 					};
 				}
 			})
-		);
+		).catch((error) => {
+			toast.error(`${error}`);
+		});
 		if (res) {
 			toast.success(`Successfully imported ${res.length} chats.`);
 		}

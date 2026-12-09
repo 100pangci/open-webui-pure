@@ -197,6 +197,7 @@
 	};
 
 	const handleKeydown = (e: KeyboardEvent) => {
+		if (e.isComposing || e.keyCode === 229) return;
 		if (show && e.key === 'Escape') {
 			e.preventDefault();
 			e.stopPropagation();
@@ -555,6 +556,7 @@
 								autocomplete="off"
 								aria-label={$i18n.t('Search In Models')}
 								on:keydown={(e) => {
+									if (e.isComposing || e.keyCode === 229) return;
 									if (e.code === 'Enter') {
 										if (filteredItems[selectedModelIdx]) {
 											selectItem(filteredItems[selectedModelIdx], selectedModelIdx);
