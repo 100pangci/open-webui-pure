@@ -29,20 +29,20 @@ async def has_access_to_file(
     NOTE: This does NOT check direct file ownership — callers should check
     file.user_id == user.id separately before calling this.
     """
-    file = await Files.get_file_by_id(file_id, db=db)
+    file_owner_id = (await Files.get_owner_ids_by_file_ids([file_id], db=db)).get(file_id)
     log.debug('Checking if user has %s access to file', access_type)
-    if not file:
+    if not file_owner_id:
         return False
 
     # Direct ownership
-    if file.user_id == user.id:
+    if file_owner_id == user.id:
         return True
 
     if user_group_ids is None:
         user_group_ids = {group.id for group in await Groups.get_groups_by_member_id(user.id, db=db)}
 
     # Check if the file is associated with any chats the user has access to
-    shared_chat_ids = await Chats.get_shared_chat_ids_by_file_id(file_id, db=db)
+    shared_chat_ids = await Chats.get_shared_chat_ids_by_file_id(file_id, owner_id=file_owner_id, db=db)
     if access_type == 'read' and shared_chat_ids:
         accessible_ids = await AccessGrants.get_accessible_resource_ids(
             user_id=user.id,
@@ -57,9 +57,9 @@ async def has_access_to_file(
 
     # Check if the file is directly attached to a shared workspace model (per the ownership
     # note above, model write is conferred only for files the model owner owns).
-    model_owners = await Models.get_model_owners_attaching_file(file.id, db=db)
+    model_owners = await Models.get_model_owners_attaching_file(file_id, db=db)
     if access_type != 'read':
-        model_owners = {model_id: owner_id for model_id, owner_id in model_owners.items() if owner_id == file.user_id}
+        model_owners = {model_id: owner_id for model_id, owner_id in model_owners.items() if owner_id == file_owner_id}
     if user.id in model_owners.values():
         return True
 

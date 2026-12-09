@@ -11,7 +11,7 @@ from open_webui.internal.db import Base, JSONField, get_async_db_context
 from open_webui.models.users import User, UserModel, UserProfileImageResponse, Users
 from open_webui.utils.validate import validate_profile_image_url
 from pydantic import BaseModel, field_validator
-from sqlalchemy import Boolean, Column, String, Text, delete, select, update
+from sqlalchemy import Boolean, Column, String, Text, delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -113,7 +113,7 @@ class AuthsTable:
     ) -> UserModel | None:
         """Create an Auth + User pair inside a single transaction."""
         async with get_async_db_context(db) as session:
-            log.info('insert_new_auth')
+            log.debug('insert_new_auth')
 
             new_id = str(uuid.uuid4())
 
@@ -148,7 +148,7 @@ class AuthsTable:
         db: AsyncSession | None = None,
     ) -> UserModel | None:
         """Verify email + password credentials and return the matching user."""
-        log.info('authenticate_user: %s', email)
+        log.debug('authenticate_user: %s', email)
         resolved = await Users.get_user_by_email(email, db=db)
         if not resolved:
             await verify_password(PLACEHOLDER_HASH)
@@ -169,7 +169,7 @@ class AuthsTable:
         db: AsyncSession | None = None,
     ) -> UserModel | None:
         """Look up the user that owns the given API key."""
-        log.info('authenticate_user_by_api_key')
+        log.debug('authenticate_user_by_api_key')
         if not api_key:
             return
         # delegate to the Users model for the actual lookup
@@ -181,11 +181,13 @@ class AuthsTable:
         db: AsyncSession | None = None,
     ) -> UserModel | None:
         """Single-query auth via JOIN on Auth ↔ User, filtered by active flag."""
-        log.info('authenticate_user_by_email: %s', email)
+        log.debug('authenticate_user_by_email: %s', email)
         # single JOIN avoids N+1 — returns (Auth, User) tuple or None
         async with get_async_db_context(db) as session:
             joined_query = (
-                select(Auth, User).join(User, Auth.id == User.id).where(Auth.email == email, Auth.active.is_(True))
+                select(Auth, User)
+                .join(User, Auth.id == User.id)
+                .where(func.lower(User.email) == email.lower(), Auth.active.is_(True))
             )
             match = (await session.execute(joined_query)).first()
             if not match:

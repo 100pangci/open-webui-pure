@@ -862,7 +862,7 @@ class OAuthManager:
                     db=db,
                 )
 
-    async def _process_picture_url(self, picture_url: str, access_token: str = None) -> str:
+    async def _process_picture_url(self, picture_url: str, access_token: str = None) -> str | None:
         """Process a picture URL and return a base64 encoded data URL.
 
         Args:
@@ -870,7 +870,8 @@ class OAuthManager:
             access_token: Optional OAuth access token for authenticated requests
 
         Returns:
-            A data URL containing the base64 encoded picture, or "/user.png" if processing fails
+            A data URL containing the base64 encoded picture, "/user.png" if there is no picture,
+            or None if fetching it fails
         """
         if not picture_url:
             return '/user.png'
@@ -899,13 +900,13 @@ class OAuthManager:
                         log.warning(
                             f'Rejected OAuth profile picture from {picture_url}: MIME {upstream_mime!r} is not allowed'
                         )
-                        return '/user.png'
+                        return None
                 else:
                     log.warning(f'Failed to fetch profile picture from {picture_url}')
-                    return '/user.png'
+                    return None
         except Exception as e:
             log.error(f"Error processing profile picture '{picture_url}': {e}")
-            return '/user.png'
+            return None
 
     async def handle_login(self, request, provider):
         auth_config = await get_oauth_runtime_config()
@@ -1132,7 +1133,7 @@ class OAuthManager:
                         processed_picture_url = await self._process_picture_url(
                             new_picture_url, token.get('access_token')
                         )
-                        if processed_picture_url != user.profile_image_url:
+                        if processed_picture_url and processed_picture_url != user.profile_image_url:
                             updated_user = await Users.update_user_profile_image_url_by_id(
                                 user.id, processed_picture_url, db=db
                             )
@@ -1164,7 +1165,9 @@ class OAuthManager:
                             picture_claim,
                             OAUTH_PROVIDERS[provider].get('picture_url', ''),
                         )
-                        picture_url = await self._process_picture_url(picture_url, token.get('access_token'))
+                        picture_url = (
+                            await self._process_picture_url(picture_url, token.get('access_token')) or '/user.png'
+                        )
                     else:
                         picture_url = '/user.png'
                     username_claim = auth_config.OAUTH_USERNAME_CLAIM

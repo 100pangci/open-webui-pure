@@ -174,7 +174,7 @@ async def upload_file_handler(
     background_tasks: Optional[BackgroundTasks] = None,
     db: Optional[AsyncSession] = None,
 ):
-    log.info('file.content_type: %s %s', file.content_type, process)
+    log.debug('file.content_type: %s %s', file.content_type, process)
 
     if isinstance(metadata, str):
         try:
@@ -279,6 +279,7 @@ async def upload_file_handler(
                 )
                 raise HTTPException(status_code=400, detail='Only image uploads are supported')
             await Files.update_file_data_by_id(file_item.id, {'status': 'completed'}, db=db)
+            file_item = await Files.get_file_by_id(file_item.id) or file_item
             return {'status': True, **file_item.model_dump()}
         else:
             if file_item:
@@ -317,14 +318,7 @@ async def list_files(
     skip = (page - 1) * PAGE_SIZE
     user_id = None if (user.role == 'admin' and BYPASS_ADMIN_ACCESS_CONTROL) else user.id
 
-    result = await Files.get_file_list(user_id=user_id, skip=skip, limit=PAGE_SIZE, db=db)
-
-    if not content:
-        for file in result.items:
-            if file.data and 'content' in file.data:
-                del file.data['content']
-
-    return result
+    return await Files.get_file_list(user_id=user_id, skip=skip, limit=PAGE_SIZE, content=content, db=db)
 
 
 ############################
@@ -357,6 +351,7 @@ async def search_files(
         filename=filename,
         skip=skip,
         limit=limit,
+        content=content,
         db=db,
     )
 
@@ -365,11 +360,6 @@ async def search_files(
             status_code=status.HTTP_404_NOT_FOUND,
             detail='No files found matching the pattern.',
         )
-
-    if not content:
-        for file in files:
-            if file.data and 'content' in file.data:
-                del file.data['content']
 
     return files
 
@@ -465,15 +455,14 @@ async def get_file_process_status(
 
             async def event_stream(file_id):
                 for _ in range(MAX_FILE_PROCESSING_DURATION):
-                    file_item = await Files.get_file_by_id(file_id)
-                    if file_item:
-                        data = file_item.model_dump().get('data', {})
-                        status = data.get('status')
+                    file_status = await Files.get_file_status_by_id(file_id)
+                    if file_status:
+                        status = file_status['status']
 
                         if status:
                             event = {'status': status}
                             if status == 'failed':
-                                event['error'] = data.get('error')
+                                event['error'] = file_status['error']
 
                             yield f'data: {JSONCodec.dumps(event)}\n\n'
                             if status in ('completed', 'failed'):
@@ -674,7 +663,7 @@ async def get_html_file_content_by_id(
 
             # Check if the file already exists in the cache
             if file_path.is_file():
-                log.info('file_path: %s', file_path)
+                log.debug('file_path: %s', file_path)
                 return FileResponse(file_path)
             else:
                 raise HTTPException(
