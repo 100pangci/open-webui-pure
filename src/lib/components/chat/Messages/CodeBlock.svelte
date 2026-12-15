@@ -21,6 +21,7 @@
 	import Tooltip from '$lib/components/common/Tooltip.svelte';
 
 	const i18n = getContext('i18n');
+	const markdown = getContext<{ allowRemoteContent: boolean } | undefined>('markdown');
 
 	export let id = '';
 	export let edit = true;
@@ -100,6 +101,9 @@
 
 	const render = async () => {
 		onUpdate(token, id);
+		// Diagrams render remote resources and arbitrary SVG; a caller that
+		// distrusts its content keeps the plain code block instead.
+		if (markdown?.allowRemoteContent === false) return;
 		if (lang === 'mermaid' && (token?.raw ?? '').slice(-4).includes('```')) {
 			try {
 				renderHTML = await renderMermaid(code);
@@ -148,7 +152,7 @@
 		class="relative {className} flex flex-col rounded-2xl border border-gray-100/30 dark:border-gray-850/30 my-0.5"
 		dir="ltr"
 	>
-		{#if ['mermaid', 'vega', 'vega-lite'].includes(lang)}
+		{#if markdown?.allowRemoteContent !== false && ['mermaid', 'vega', 'vega-lite'].includes(lang)}
 			{#if renderHTML}
 				<SvgPanZoom
 					className=" rounded-2xl max-h-fit overflow-hidden"

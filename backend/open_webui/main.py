@@ -1095,6 +1095,19 @@ async def chat_completion(
         )
 
     async def process_chat(request, form_data, user, metadata, model, tasks=None):
+        # Continue: clear the previous error as soon as the new attempt starts,
+        # so a recovered reply no longer shows the stale error box.
+        if (
+            is_saved_chat_id(metadata.get('chat_id'))
+            and metadata.get('assistant_message_id')
+            and metadata.get('assistant_message_id') == metadata.get('message_id')
+        ):
+            await Chats.upsert_message_to_chat_by_id_and_message_id(
+                metadata['chat_id'],
+                metadata['message_id'],
+                {'error': None},
+            )
+
         try:
             form_data, metadata, events = await process_chat_payload(request, form_data, user, metadata, model)
 

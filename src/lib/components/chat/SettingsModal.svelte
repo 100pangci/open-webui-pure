@@ -660,7 +660,11 @@
 	const saveSettings = async (updated: Record<string, any>) => {
 		console.log(updated);
 		await settings.set({ ...$settings, ...updated });
-		await models.set(await getModels());
+		if ('directConnections' in updated) {
+			// Only personal connections change the model list; other saves must not
+			// call every provider live.
+			await models.set(await getModels());
+		}
 		const saved = await updateUserSettings(localStorage.token, { ui: $settings });
 		personalUiSettings =
 			saved?.ui && typeof saved.ui === 'object' && !Array.isArray(saved.ui) ? saved.ui : {};
