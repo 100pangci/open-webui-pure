@@ -35,11 +35,13 @@
 
 		node.addEventListener('click', handleClick);
 		node.addEventListener('keydown', handleKeydown);
+		node.addEventListener('focusout', handleFocusOut);
 
 		return {
 			destroy() {
 				node.removeEventListener('click', handleClick);
 				node.removeEventListener('keydown', handleKeydown);
+				node.removeEventListener('focusout', handleFocusOut);
 			}
 		};
 	}
@@ -132,6 +134,14 @@
 		triggerEl?.focus();
 	}
 
+	function handleFocusOut(event: FocusEvent) {
+		const relatedTarget = event.relatedTarget as Node | null;
+
+		if (!relatedTarget) return;
+		if (contentEl?.contains(relatedTarget) || triggerEl?.contains(relatedTarget)) return;
+		open = false;
+	}
+
 	function handleMouseLeave(event: MouseEvent) {
 		const relatedTarget = event.relatedTarget as Node | null;
 
@@ -163,7 +173,10 @@
 	}
 </script>
 
-<svelte:window on:scroll|capture={positionContent} on:resize={positionContent} />
+<svelte:window
+	on:scroll|capture={() => requestAnimationFrame(positionContent)}
+	on:resize={positionContent}
+/>
 
 <!-- svelte-ignore a11y-no-static-element-interactions -->
 <div
@@ -188,6 +201,7 @@
 		tabindex="-1"
 		on:mouseleave={handleContentMouseLeave}
 		on:keydown={handleContentKeydown}
+		on:focusout={handleFocusOut}
 	>
 		<!-- Inner content: visual styles and transition -->
 		<div transition:flyAndScale>

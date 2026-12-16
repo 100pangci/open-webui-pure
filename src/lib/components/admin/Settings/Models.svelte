@@ -761,6 +761,15 @@
 						<div class=" self-center ml-1 mr-3">
 							<Search className="size-3.5" />
 						</div>
+						<div class="sr-only" aria-live="polite" aria-atomic="true">
+							{#if searchValue !== '' || selectedTag}
+								{filteredModels.length === 0
+									? $i18n.t('No models found')
+									: filteredModels.length === 1
+										? $i18n.t('1 item')
+										: $i18n.t('{{count}} items', { count: filteredModels.length })}
+							{/if}
+						</div>
 						<input
 							data-settings-search
 							class=" w-full text-sm py-1 rounded-r-xl outline-hidden bg-transparent"

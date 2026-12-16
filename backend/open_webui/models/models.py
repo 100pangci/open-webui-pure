@@ -9,10 +9,23 @@ from open_webui.models.access_grants import AccessGrantModel, AccessGrants
 from open_webui.models.groups import Groups
 from open_webui.models.users import User, UserModel, UserResponse, Users
 from open_webui.utils.chat_variables import MAX_JSON_VALUE_DEPTH
-from open_webui.utils.misc import json_text_variants
 from open_webui.utils.validate import validate_profile_image_url
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from sqlalchemy import BigInteger, Boolean, Column, String, Text, cast, delete, func, or_, select, update
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    Column,
+    String,
+    Text,
+    bindparam,
+    cast,
+    delete,
+    func,
+    or_,
+    select,
+    text,
+    update,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
 log = logging.getLogger(__name__)
@@ -349,16 +362,24 @@ class ModelsTable:
 
                 tag = filter.get('tag')
                 if tag:
-                    if db.bind.dialect.name == 'sqlite' and not tag.isascii():
-                        # SQLite's LOWER() is ASCII-only, so match non-ASCII tags exact-case.
-                        meta_text = cast(Model.meta, String)
-                        variants = json_text_variants(tag)
+                    # Older rows may store a tag as a plain string instead of {"name": ...}.
+                    if db.bind.dialect.name == 'sqlite':
+                        value = tag.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+                        stmt = stmt.filter(
+                            text(
+                                "EXISTS (SELECT 1 FROM json_each(model.meta, '$.tags') t "
+                                "WHERE json_type(model.meta, '$.tags') = 'array' "
+                                "AND COALESCE(t.atom, json_extract(t.value, '$.name')) LIKE :tag_val ESCAPE '\\')"
+                            ).bindparams(bindparam('tag_val', value, unique=True))
+                        )
                     else:
-                        meta_text = func.lower(cast(Model.meta, String))
-                        variants = json_text_variants(tag.lower())
-                    stmt = stmt.filter(
-                        or_(*(meta_text.contains(f'"{variant}"', autoescape=True) for variant in variants))
-                    )
+                        tags = "CAST(model.meta AS json) -> 'tags'"
+                        stmt = stmt.filter(
+                            text(
+                                f"EXISTS (SELECT 1 FROM json_array_elements(CASE WHEN json_typeof({tags}) = 'array' THEN {tags} END) t "
+                                "WHERE LOWER(COALESCE(t ->> 'name', t #>> '{}')) = LOWER(:tag_val))"
+                            ).bindparams(bindparam('tag_val', tag, unique=True))
+                        )
 
                 order_by = filter.get('order_by')
                 direction = filter.get('direction')

@@ -59,6 +59,7 @@
 		<button
 			class={actionButtonClass}
 			type="button"
+			aria-expanded={show}
 			on:click={() => {
 				show = !show;
 			}}>{show ? $i18n.t('Hide') : $i18n.t('Show')}</button

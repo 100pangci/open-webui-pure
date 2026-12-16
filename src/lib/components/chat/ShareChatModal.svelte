@@ -13,6 +13,7 @@
 	import { copyToClipboard } from '$lib/utils';
 
 	import Modal from '../common/Modal.svelte';
+	import ConfirmDialog from '$lib/components/common/ConfirmDialog.svelte';
 	import Link from '../icons/Link.svelte';
 	import XMark from '$lib/components/icons/XMark.svelte';
 	import AccessControl from '$lib/components/workspace/common/AccessControl.svelte';
@@ -85,6 +86,7 @@
 	};
 
 	export let show = false;
+	let showDeleteLinkConfirm = false;
 
 	const isDifferentChat = (_chat) => {
 		if (!chat) {
@@ -112,6 +114,19 @@
 	}
 </script>
 
+<ConfirmDialog
+	bind:show={showDeleteLinkConfirm}
+	confirmLabel={$i18n.t('Delete')}
+	on:confirm={async () => {
+		const res = await deleteSharedChatById(localStorage.token, chatId);
+
+		if (res) {
+			chat = await getChatById(localStorage.token, chatId);
+			await loadAccessGrants();
+		}
+	}}
+/>
+
 <Modal bind:show size="md">
 	<div>
 		<div class=" flex justify-between dark:text-gray-300 px-4 pt-3 pb-1">
@@ -136,16 +151,7 @@
 							<span class=" underline">{$i18n.t('before')}</span>.</a
 						>
 						{$i18n.t('Click here to')}
-						<button
-							class="underline"
-							on:click={async () => {
-								const res = await deleteSharedChatById(localStorage.token, chatId);
-
-								if (res) {
-									chat = await getChatById(localStorage.token, chatId);
-									await loadAccessGrants();
-								}
-							}}
+						<button class="underline" on:click={() => (showDeleteLinkConfirm = true)}
 							>{$i18n.t('delete this link')}
 						</button>
 						{$i18n.t('and create a new shared link.')}

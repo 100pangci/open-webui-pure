@@ -6,6 +6,7 @@
 
 	import ChatsModal from './ChatsModal.svelte';
 	import UnshareAllConfirmDialog from '$lib/components/common/ConfirmDialog.svelte';
+	import UnshareConfirmDialog from '$lib/components/common/ConfirmDialog.svelte';
 	import Spinner from '../common/Spinner.svelte';
 
 	const i18n: Writable<any> = getContext('i18n');
@@ -27,6 +28,8 @@
 	let searchController: AbortController | null = null;
 
 	let showUnshareAllConfirmDialog = false;
+	let showUnshareConfirmDialog = false;
+	let unshareChatId = '';
 
 	let filter: any = {};
 	$: filter = {
@@ -165,6 +168,14 @@
 	}}
 />
 
+<UnshareConfirmDialog
+	bind:show={showUnshareConfirmDialog}
+	confirmLabel={$i18n.t('Unshare Chat')}
+	on:confirm={() => {
+		unshareHandler(unshareChatId);
+	}}
+/>
+
 <ChatsModal
 	bind:show
 	bind:query
@@ -181,7 +192,10 @@
 		searchHandler();
 	}}
 	loadHandler={loadMoreChats}
-	{unshareHandler}
+	unshareHandler={(chatId: string) => {
+		unshareChatId = chatId;
+		showUnshareConfirmDialog = true;
+	}}
 >
 	<div slot="footer">
 		<div class="flex flex-wrap text-sm font-normal gap-1.5 mt-2 m-1 justify-end w-full">

@@ -84,12 +84,8 @@ async def redis_cleanup_task(redis: Any, task_id: str, item_id: str | None):
     pipe.hdel(REDIS_RESPONSE_STREAMS_KEY, task_id)
     if item_id:
         pipe.srem(f'{REDIS_ITEM_TASKS_KEY}:{item_id}', task_id)
-        await pipe.execute()
-        # Remove the set key entirely if no tasks remain for this item
-        if await redis.scard(f'{REDIS_ITEM_TASKS_KEY}:{item_id}') == 0:
-            await redis.delete(f'{REDIS_ITEM_TASKS_KEY}:{item_id}')
-    else:
-        await pipe.execute()
+    # SREM removes empty sets atomically; a separate DEL can erase a new reply.
+    await pipe.execute()
 
 
 async def redis_list_tasks(redis: Any) -> list[str]:
@@ -120,11 +116,29 @@ async def cleanup_task(redis, task_id: str, id=None):
     tasks.pop(task_id, None)  # Remove the task if it exists
     response_streams.pop(task_id, None)
 
-    # If an ID is provided, remove the task from the item_tasks dictionary
-    if id and task_id in item_tasks.get(id, []):
-        item_tasks[id].remove(task_id)
-        if not item_tasks[id]:  # If no tasks left for this ID, remove the entry
-            item_tasks.pop(id, None)
+    _unlink_item_task(id, task_id)
+
+
+def _unlink_item_task(chat_id, task_id):
+    ids = item_tasks.get(chat_id)
+    if ids and task_id in ids:
+        ids.remove(task_id)
+        if not ids:
+            item_tasks.pop(chat_id, None)
+
+
+async def finish_reply(redis, metadata: dict):
+    """Release only this reply's chat lock; keep title/tag work tracked until cleanup."""
+    task_id, chat_id = metadata.get('task_id'), metadata.get('chat_id')
+    if not task_id or not chat_id:
+        return
+    if redis:
+        try:
+            await redis.srem(f'{REDIS_ITEM_TASKS_KEY}:{chat_id}', task_id)
+        except Exception:
+            # Final cleanup retries; a transient Redis failure must not turn a saved reply into an error.
+            log.warning('Could not release completed reply %s', task_id, exc_info=True)
+    _unlink_item_task(chat_id, task_id)
 
 
 async def create_task(redis, coroutine, id=None, task_id=None):

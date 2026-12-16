@@ -1,10 +1,16 @@
+import { getUsageTokenCount } from '$lib/utils';
+
 type ContextMessage = {
+	id?: string;
 	content?: unknown;
 	output?: unknown[];
 	tool_calls?: unknown;
 	files?: unknown[];
 	usage?: Record<string, unknown>;
 	info?: { usage?: Record<string, unknown> };
+	meta?: { context_compacted_usage_ids?: unknown } | null;
+	contextSummary?: string | null;
+	context_summary?: string | null;
 };
 
 export const estimateTokens = (value: unknown): number => {
@@ -55,4 +61,57 @@ export const estimateUsageGrowth = (message: ContextMessage): number => {
 		captureUsageCheckpoint(message);
 	}
 	return Math.max(0, tokens - usageCheckpoints.get(usage)!);
+};
+
+const getContextSummary = (message: ContextMessage): string | null => {
+	const value = message.contextSummary ?? message.context_summary;
+	return typeof value === 'string' && value.trim() ? value : null;
+};
+
+// Automatic compaction keeps old messages around for display, but the usage they
+// reported was measured before the history was replaced. The checkpoint lists them.
+const getCompactedUsageIds = (message: ContextMessage): Set<string> => {
+	const ids = new Set<string>();
+	const value = message.meta?.context_compacted_usage_ids;
+	if (Array.isArray(value)) {
+		for (const id of value) {
+			if (typeof id === 'string') ids.add(id);
+		}
+	}
+	return ids;
+};
+
+export const estimateRequestTokens = (messages: ContextMessage[], system: string): number => {
+	let summary = '';
+	let startIdx = 0;
+	let hasSummary = false;
+	for (let idx = 0; idx < messages.length; idx += 1) {
+		const value = getContextSummary(messages[idx]);
+		if (value) {
+			summary = value;
+			startIdx = idx;
+			hasSummary = true;
+		}
+	}
+
+	const activeMessages = messages.slice(startIdx);
+	const compactedUsageIds =
+		hasSummary && activeMessages.length
+			? getCompactedUsageIds(activeMessages[0])
+			: new Set<string>();
+
+	for (let idx = activeMessages.length - 1; idx >= 0; idx -= 1) {
+		const message = activeMessages[idx];
+		// The checkpoint's own usage and the usage it marks describe the replaced history.
+		if ((hasSummary && idx === 0) || (message.id && compactedUsageIds.has(message.id))) continue;
+		const usageTokens = getUsageTokenCount(message.usage ?? message.info?.usage);
+		if (usageTokens) {
+			return (
+				usageTokens +
+				estimateUsageGrowth(message) +
+				estimateMessagesTokens(activeMessages.slice(idx + 1))
+			);
+		}
+	}
+	return estimateTokens(system) + estimateTokens(summary) + estimateMessagesTokens(activeMessages);
 };

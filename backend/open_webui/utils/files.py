@@ -13,6 +13,7 @@ from open_webui.env import (
 )
 from open_webui.models.files import Files
 from open_webui.utils.access_control.files import has_access_to_file
+from open_webui.routers.files import get_max_file_size_bytes
 from open_webui.routers.images import (
     get_image_data,
     upload_image,
@@ -44,15 +45,7 @@ _IMAGE_MIME_FALLBACK = {
 async def get_image_base64_from_url(url: str, user=None) -> Optional[str]:
     try:
         if url.startswith('http'):
-            from open_webui.models.config import Config
-
-            max_bytes = None
-            try:
-                max_size_mb = int(await Config.get('file.max_size') or 0)
-            except (TypeError, ValueError):
-                max_size_mb = 0
-            if max_size_mb > 0:
-                max_bytes = max_size_mb * 1024 * 1024
+            max_bytes = await get_max_file_size_bytes()
 
             # Validate URL to prevent SSRF attacks against local/private
             # networks.  ssrf_safe_get re-validates every redirect hop and the
@@ -62,6 +55,8 @@ async def get_image_base64_from_url(url: str, user=None) -> Optional[str]:
                 url, ssl=AIOHTTP_CLIENT_SESSION_SSL, allow_redirects=AIOHTTP_CLIENT_ALLOW_REDIRECTS
             ) as response:
                 response.raise_for_status()
+                if max_bytes is not None and response.content_length and response.content_length > max_bytes:
+                    return None
                 image_data = bytearray()
                 total = 0
                 async for chunk in response.content.iter_chunked(64 * 1024):
@@ -144,11 +139,19 @@ async def get_image_base64_from_file_id(id: str, user=None) -> Optional[str]:
         return None
 
     try:
+        max_bytes = await get_max_file_size_bytes()
+        file_size = (file.meta or {}).get('size')
+        if max_bytes is not None and isinstance(file_size, int) and file_size > max_bytes:
+            return None
+
         file_path = await asyncio.to_thread(Storage.get_file, file.path)
         file_path = Path(file_path)
 
         # Check if the file already exists in the cache
         if file_path.is_file():
+            if max_bytes is not None and (await asyncio.to_thread(file_path.stat)).st_size > max_bytes:
+                return None
+
             async with aiofiles.open(file_path, 'rb') as image_file:
                 encoded_string = base64.b64encode(await image_file.read()).decode('utf-8')
             content_type = mimetypes.guess_type(file_path.name)[0] or (file.meta or {}).get('content_type')

@@ -169,6 +169,15 @@
 			class="max-w-full w-72 border border-gray-100 dark:border-gray-800 bg-white dark:bg-gray-850 rounded-xl z-9999 shadow-lg dark:text-white"
 		>
 			<div class="mb-0.5 px-3 pt-2 pb-1.5">
+				<div class="sr-only" aria-live="polite" aria-atomic="true">
+					{#if search}
+						{Object.keys(emojis).length === 0
+							? $i18n.t('No results')
+							: Object.keys(emojis).length === 1
+								? $i18n.t('1 item')
+								: $i18n.t('{{count}} items', { count: Object.keys(emojis).length })}
+					{/if}
+				</div>
 				<input
 					type="text"
 					class="w-full text-[0.8125rem] bg-transparent outline-hidden"

@@ -45,6 +45,9 @@
 		(user) => !hasGrant('user', user.id) && (includeSessionUser || user?.id !== $_user?.id)
 	);
 
+	$: filteredCount =
+		(includeUsers ? filteredUsers.length : 0) + (includeGroups ? filteredGroups.length : 0);
+
 	let selectedGroup: Record<string, any> = {};
 	let selectedUsers: Record<string, any> = {};
 
@@ -211,6 +214,15 @@
 							/>
 						</svg>
 					</div>
+					<div class="sr-only" aria-live="polite" aria-atomic="true">
+						{#if query && users !== null}
+							{filteredCount === 0
+								? $i18n.t('No users were found.')
+								: filteredCount === 1
+									? $i18n.t('1 item')
+									: $i18n.t('{{count}} items', { count: filteredCount })}
+						{/if}
+					</div>
 					<input
 						class=" w-full text-sm pr-4 py-1 rounded-r-xl outline-hidden bg-transparent"
 						bind:value={query}
@@ -304,7 +316,7 @@
 													<div>
 														<span class="relative flex size-1.5">
 															<span
-																class="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-400 opacity-75"
+																class="absolute inline-flex h-full w-full motion-safe:animate-ping rounded-full bg-green-400 opacity-75"
 															></span>
 															<span class="relative inline-flex size-1.5 rounded-full bg-green-500"
 															></span>

@@ -55,6 +55,14 @@ from open_webui.utils.json_codec import JSONCodec
 ############################
 
 
+async def get_max_file_size_bytes() -> int | None:
+    try:
+        max_size_mb = int(await Config.get('file.max_size') or 0)
+    except (TypeError, ValueError):
+        return None
+    return max_size_mb * 1024 * 1024 if max_size_mb > 0 else None
+
+
 def _is_text_file(file_path: str, chunk_size: int = 8192) -> bool:
     """Check if a file is likely a text file by reading a chunk and decoding it.
 
@@ -204,6 +212,24 @@ async def upload_file_handler(
                     detail=ERROR_MESSAGES.DEFAULT(f'File type {file_extension} is not allowed'),
                 )
 
+        file_size = file.size
+        if file_size is None:
+
+            def _read_size() -> int:
+                file.file.seek(0, os.SEEK_END)
+                size = file.file.tell()
+                file.file.seek(0)
+                return size
+
+            file_size = await asyncio.to_thread(_read_size)
+
+        max_bytes = await get_max_file_size_bytes()
+        if max_bytes is not None and file_size > max_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail=ERROR_MESSAGES.FILE_TOO_LARGE(size=f'{max_bytes // (1024 * 1024)} MB'),
+            )
+
         # Prefer readable storage names for admins, but fall back if the filesystem rejects it.
         id = str(uuid.uuid4())
         name = filename
@@ -215,7 +241,7 @@ async def upload_file_handler(
             'OpenWebUI-File-Id': id,
         }
         try:
-            contents, file_path = await asyncio.to_thread(Storage.upload_file, file.file, filename, tags)
+            file_size, file_path = await asyncio.to_thread(Storage.upload_file, file.file, filename, tags)
         except OSError as e:
             if e.errno != errno.ENAMETOOLONG:
                 log.exception(e)
@@ -227,26 +253,24 @@ async def upload_file_handler(
             file.file.seek(0)
             filename = f'{id}.{file_extension}' if file_extension else id
             try:
-                contents, file_path = await asyncio.to_thread(Storage.upload_file, file.file, filename, tags)
+                file_size, file_path = await asyncio.to_thread(Storage.upload_file, file.file, filename, tags)
             except OSError as e:
                 log.exception(e)
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=ERROR_MESSAGES.DEFAULT(e.strerror or 'Error uploading file'),
                 )
-        max_size = await Config.get('file.max_size')
-        if max_size and len(contents) > int(max_size) * 1024 * 1024:
-            await asyncio.to_thread(Storage.delete_file, file_path)
-            raise HTTPException(
-                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                detail=ERROR_MESSAGES.FILE_TOO_LARGE(size=f'{max_size} MB'),
-            )
 
         # SHA-256 of raw uploaded bytes for incremental sync diffing.
         # If the client pre-computed and sent file_hash, use that.
-        file_hash = file_metadata.get('file_hash') or await asyncio.to_thread(
-            lambda: hashlib.sha256(contents).hexdigest()
-        )
+        def _compute_hash() -> str:
+            file.file.seek(0)
+            digest = hashlib.sha256()
+            while chunk := file.file.read(64 * 1024):
+                digest.update(chunk)
+            return digest.hexdigest()
+
+        file_hash = file_metadata.get('file_hash') or await asyncio.to_thread(_compute_hash)
 
         file_item = await Files.insert_new_file(
             user.id,
@@ -261,7 +285,7 @@ async def upload_file_handler(
                     'meta': {
                         'name': name,
                         'content_type': (file.content_type if isinstance(file.content_type, str) else None),
-                        'size': len(contents),
+                        'size': file_size,
                         'file_hash': file_hash,
                         'data': file_metadata,
                     },
@@ -441,15 +465,15 @@ async def get_file_process_status(
     # Database operations manage their own short-lived sessions internally.
     # Holding a session here would keep a connection for the entire stream
     # (up to two hours) and exhaust the connection pool under concurrent load.
-    file = await Files.get_file_by_id(id)
+    file_owner_ids = await Files.get_owner_ids_by_file_ids([id])
 
-    if not file:
+    if id not in file_owner_ids:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=ERROR_MESSAGES.NOT_FOUND,
         )
 
-    if file.user_id == user.id or user.role == 'admin' or await has_access_to_file(id, 'read', user):
+    if file_owner_ids[id] == user.id or user.role == 'admin' or await has_access_to_file(id, 'read', user):
         if stream:
             MAX_FILE_PROCESSING_DURATION = 3600 * 2
 
@@ -477,11 +501,17 @@ async def get_file_process_status(
                     await asyncio.sleep(1)
 
             return StreamingResponse(
-                event_stream(file.id),
+                event_stream(id),
                 media_type='text/event-stream',
             )
         else:
-            return {'status': file.data.get('status', 'pending')}
+            file_status = await Files.get_file_status_by_id(id)
+            if not file_status:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=ERROR_MESSAGES.NOT_FOUND,
+                )
+            return {'status': file_status['status'] or 'pending', 'error': file_status['error']}
     else:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

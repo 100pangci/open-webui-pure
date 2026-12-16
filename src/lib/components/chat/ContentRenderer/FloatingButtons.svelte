@@ -15,6 +15,7 @@
 
 	let selectedText = '';
 	let floatingInputValue = '';
+	let range: Range | null = null;
 
 	$: if (actions.length === 0) {
 		actions = DEFAULT_ACTIONS;
@@ -67,7 +68,20 @@
 		selectedText = '';
 		floatingInput = false;
 		floatingInputValue = '';
+		range = null;
 	};
+
+	const paintSelection = (range: Range | null) => {
+		const highlights = (window.CSS as any)?.highlights;
+		const HighlightClass = (window as any).Highlight;
+		if (!highlights || !HighlightClass) return;
+		if (range) highlights.set('floating-selection', new HighlightClass(range));
+		else highlights.delete('floating-selection');
+	};
+
+	// Focusing the inline input would drop the browser selection, so keep the
+	// text the user is asking about painted while the input is open.
+	$: paintSelection(floatingInput ? range : null);
 </script>
 
 <div
@@ -84,7 +98,9 @@
 					aria-label={action.label}
 					class="px-1.5 py-[0.0625rem] hover:bg-gray-50 dark:hover:bg-gray-800 rounded-xl flex items-center gap-1 min-w-fit transition"
 					on:click={async () => {
-						selectedText = window.getSelection().toString();
+						const selection = window.getSelection();
+						selectedText = selection.toString();
+						range = selection.rangeCount > 0 ? selection.getRangeAt(0).cloneRange() : null;
 						selectedAction = action;
 
 						if (action.prompt.includes('{{INPUT_CONTENT}}')) {
@@ -156,3 +172,9 @@
 		</div>
 	{/if}
 </div>
+
+<style>
+	:global(::highlight(floating-selection)) {
+		background-color: #fbbf2466;
+	}
+</style>

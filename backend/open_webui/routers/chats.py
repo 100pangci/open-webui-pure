@@ -913,6 +913,7 @@ async def search_user_chats(
                 updated_at=chat.updated_at,
                 created_at=chat.created_at,
                 last_read_at=chat.last_read_at,
+                archived=bool(chat.archived),
                 snippet=chat_search_snippet(chat.chat, search_text),
             )
         )

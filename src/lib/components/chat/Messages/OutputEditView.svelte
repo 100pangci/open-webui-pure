@@ -11,6 +11,7 @@
 	import { indentUnit } from '@codemirror/language';
 	import { oneDark } from '@codemirror/theme-one-dark';
 
+	import { autoResizeTextarea } from '$lib/utils';
 	import Tooltip from '$lib/components/common/Tooltip.svelte';
 
 	const i18n = getContext('i18n');
@@ -156,21 +157,13 @@
 		onChange(output);
 	}
 
-	function resizeEl(el: HTMLTextAreaElement) {
-		const c = document.getElementById('messages-container');
-		const s = c?.scrollTop;
-		el.style.height = '';
-		el.style.height = `${el.scrollHeight}px`;
-		if (c && s !== undefined) c.scrollTop = s;
-	}
-
 	function autoResize(e: Event) {
-		resizeEl(e.target as HTMLTextAreaElement);
+		autoResizeTextarea(e.currentTarget as HTMLTextAreaElement);
 	}
 
 	/** Svelte action: auto-expand textarea to fit content on mount */
-	function fitContent(el: HTMLTextAreaElement) {
-		resizeEl(el);
+	function fitContent(textarea: HTMLTextAreaElement) {
+		autoResizeTextarea(textarea);
 	}
 
 	function getItemLabel(di: DisplayItem): string {

@@ -22,6 +22,10 @@
 
 	let languages: Awaited<ReturnType<typeof getLanguages>> = [];
 	let lang = $i18n.language;
+	let langByKey = false;
+	const applyLanguage = () => {
+		if (lang !== $i18n.language) changeLanguage(lang);
+	};
 	let system = '';
 
 	let showAdvanced = false;
@@ -232,9 +236,15 @@
 					bind:value={lang}
 					ariaLabel={$i18n.t('Language')}
 					placeholder={$i18n.t('Select a language')}
-					on:change={(e) => {
-						changeLanguage(lang);
+					on:pointerdown={() => (langByKey = false)}
+					on:keydown={(e) => {
+						if (e.key === 'Enter') applyLanguage();
+						else langByKey = true;
 					}}
+					on:change={() => {
+						if (!langByKey) applyLanguage();
+					}}
+					on:blur={applyLanguage}
 				>
 					{#each languages as language}
 						<option value={language['code']}>{language['title']}</option>

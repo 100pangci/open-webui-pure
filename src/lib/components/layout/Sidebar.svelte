@@ -971,7 +971,11 @@
 			role="navigation"
 			aria-label={$i18n.t('Chat history')}
 		>
-			<button
+			<!-- The collapsed rail already contains its own links and buttons.
+			It must not be a <button> itself, otherwise those controls become
+			nested interactive elements that screen readers cannot operate. -->
+			<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
+			<div
 				class="flex flex-col flex-1 {isWindows ? 'cursor-pointer' : 'cursor-[e-resize]'}"
 				on:click={async () => {
 					showSidebar.set(!$showSidebar);
@@ -1090,7 +1094,7 @@
 						{/if}
 					{/each}
 				</div>
-			</button>
+			</div>
 
 			<div>
 				<div>
@@ -1230,7 +1234,7 @@
 					}}
 				>
 					<div class="pb-1">
-						<div class="px-1 flex justify-center text-gray-700 dark:text-gray-300">
+						<div class="@container px-1 flex justify-center text-gray-700 dark:text-gray-300">
 							<a
 								id="sidebar-new-chat-button"
 								class="group grow flex items-center space-x-2 rounded-xl px-2 py-1.5 hover:bg-gray-100 dark:hover:bg-gray-900 transition outline-none"
@@ -1247,11 +1251,11 @@
 									<div class=" self-center text-[0.8125rem] leading-5">{$i18n.t('New Chat')}</div>
 								</div>
 
-								<HotkeyHint name="newChat" className=" hover-reveal " />
+								<HotkeyHint name="newChat" className=" hover-reveal @max-[11.5rem]:hidden " />
 							</a>
 						</div>
 
-						<div class="px-1 flex justify-center text-gray-700 dark:text-gray-300">
+						<div class="@container px-1 flex justify-center text-gray-700 dark:text-gray-300">
 							<button
 								id="sidebar-search-button"
 								class="group grow flex items-center space-x-2 rounded-xl px-2 py-1.5 hover:bg-gray-100 dark:hover:bg-gray-900 transition outline-none"
@@ -1268,7 +1272,7 @@
 								<div class="flex flex-1 self-center translate-y-[0.5px]">
 									<div class=" self-center text-[0.8125rem] leading-5">{$i18n.t('Search')}</div>
 								</div>
-								<HotkeyHint name="search" className=" hover-reveal " />
+								<HotkeyHint name="search" className=" hover-reveal @max-[8.5rem]:hidden " />
 							</button>
 						</div>
 

@@ -304,6 +304,19 @@
 	let chatListLoading = false;
 	let allChatsLoaded = false;
 
+	// Announce result changes to assistive tech through a polite live region.
+	// The 500ms search debounce already prevents chatter while typing. Reuse the
+	// existing list phrasing so no new translation keys are needed.
+	let resultsMessage = '';
+	$: if (chatList !== null && !chatListLoading)
+		resultsMessage = query
+			? chatList.length === 0
+				? $i18n.t('No results found')
+				: chatList.length === 1
+					? $i18n.t('1 item')
+					: $i18n.t('{{count}} items', { count: chatList.length })
+			: '';
+
 	let searchDebounceTimeout;
 	let searchController: AbortController | null = null;
 
@@ -632,8 +645,9 @@
 	</div>
 </DeleteConfirmDialog>
 
-<Modal size="xl" bind:show>
+<Modal size="xl" bind:show ariaLabel={$i18n.t('Search')}>
 	<div class="py-2.5 dark:text-gray-300 text-gray-700">
+		<div class="sr-only" aria-live="polite" aria-atomic="true">{resultsMessage}</div>
 		<div class="px-3.5 pb-1">
 			<SearchInput
 				bind:value={query}

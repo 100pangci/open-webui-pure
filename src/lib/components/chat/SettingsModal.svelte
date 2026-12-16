@@ -660,7 +660,11 @@
 	const saveSettings = async (updated: Record<string, any>) => {
 		console.log(updated);
 		await settings.set({ ...$settings, ...updated });
-		await models.set(await getModels());
+		if ('directConnections' in updated) {
+			// Only personal connections change the model list; other saves must not
+			// call every provider live.
+			await models.set(await getModels());
+		}
 		const saved = await updateUserSettings(localStorage.token, { ui: $settings });
 		personalUiSettings =
 			saved?.ui && typeof saved.ui === 'object' && !Array.isArray(saved.ui) ? saved.ui : {};
@@ -700,6 +704,26 @@
 		}`;
 
 	let selectedTab = 'general';
+	$: tabTitle = availableSettings.find((tab) => tab.id === selectedTab)?.title;
+	$: dialogTitle = tabTitle ? `${$i18n.t(tabTitle)} / ${$i18n.t('Settings')}` : $i18n.t('Settings');
+
+	// Restore the underlying page title unless navigation has already replaced it.
+	function settingsTitle(_node: HTMLElement, label: string) {
+		const previous = document.title;
+		let current = '';
+		function update(value: string) {
+			current = `${value} / ${previous}`;
+			document.title = current;
+		}
+		update(label);
+		return {
+			update,
+			destroy() {
+				if (document.title === current) document.title = previous;
+			}
+		};
+	}
+
 	const scrollToSelectedTab = async () => {
 		if (!browser || !modalShow || !selectedTab) {
 			return;
@@ -733,12 +757,15 @@
 
 <Modal
 	size="full"
+	ariaLabel={dialogTitle}
 	containerClassName="p-4 sm:p-6 lg:p-8"
 	className="!w-[calc(100vw-2rem)] sm:!w-[calc(100vw-3rem)] lg:!w-[calc(100vw-4rem)] !max-w-[80rem] h-[min(max(54rem,80dvh),calc(100dvh-4rem))] max-h-[calc(100dvh-4rem)] flex flex-col md:flex-row bg-white dark:bg-gray-900 rounded-4xl overflow-hidden"
 	bind:show={modalShow}
 >
 	<nav
 		id="settings-tabs-container"
+		use:settingsTitle={dialogTitle}
+		aria-label={$i18n.t('Settings')}
 		class="shrink-0 min-w-0 md:min-h-0 flex md:flex-col border-b md:border-b-0 md:border-r border-gray-100/30 dark:border-white/[0.02] md:w-[15rem]"
 	>
 		<button

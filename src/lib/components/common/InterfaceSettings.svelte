@@ -1393,12 +1393,12 @@
 
 	<div>
 		<div class={settingRowClass}>
-			<div id="enter-key-behavior-label ctrl-enter-to-send-state" class={settingLabelClass}>
+			<div id="enter-key-behavior-label" class={settingLabelClass}>
 				{$i18n.t('Enter Key Behavior')}
 			</div>
 
 			<button
-				aria-labelledby="enter-key-behavior-label"
+				aria-labelledby="enter-key-behavior-label ctrl-enter-to-send-state"
 				class={actionButtonClass}
 				on:click={() => {
 					togglectrlEnterToSend();

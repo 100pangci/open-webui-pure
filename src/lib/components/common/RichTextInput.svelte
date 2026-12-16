@@ -137,7 +137,7 @@
 	const i18n = getContext('i18n');
 	const eventDispatch = createEventDispatcher();
 
-	import { Fragment, DOMParser } from 'prosemirror-model';
+	import { Fragment, Slice, DOMParser } from 'prosemirror-model';
 	import { EditorState, Plugin, PluginKey, TextSelection, Selection } from 'prosemirror-state';
 	import { Decoration, DecorationSet } from 'prosemirror-view';
 	import { Editor, Extension, markInputRule, mergeAttributes } from '@tiptap/core';
@@ -721,6 +721,13 @@
 		}
 	});
 
+	const plainTextPaste = (text, schema) => {
+		const paragraphs = text
+			.split('\n')
+			.map((line) => schema.nodes.paragraph.create(null, line ? schema.text(line) : undefined));
+		return new Slice(Fragment.fromArray(paragraphs), 1, 1);
+	};
+
 	onMount(async () => {
 		content = value;
 
@@ -957,12 +964,13 @@
 								.replace(/<p><\/p>/g, '<br/>')
 								// Replace multiple spaces with non-breaking spaces
 								.replace(/ {2,}/g, (m) => m.replace(/ /g, '\u00a0'))
-								// Replace tabs with non-breaking spaces (preserve indentation)
-								.replace(/\t/g, '\u00a0\u00a0\u00a0\u00a0') // 1 tab = 4 spaces
+								// Hide tabs in a private-use character; turndown collapses them otherwise.
+								.replace(/\t/g, '\ue000')
 						)
 						.replace(/^ {2}$/gm, '')
 						// Convert non-breaking spaces back to regular spaces for markdown
-						.replace(/\u00a0/g, ' ');
+						.replace(/\u00a0/g, ' ')
+						.replace(/\ue000/g, '\t');
 				}
 
 				onChange({
@@ -1028,20 +1036,9 @@
 							'\n'
 						);
 
-						const lines = plainText.split('\n');
-						const nodes = [];
-
-						lines.forEach((line, index) => {
-							if (index > 0) {
-								nodes.push(state.schema.nodes.hardBreak.create());
-							}
-							if (line.length > 0) {
-								nodes.push(state.schema.text(line));
-							}
-						});
-
-						const fragment = Fragment.fromArray(nodes);
-						dispatch(state.tr.replaceSelectionWith(fragment, false).scrollIntoView());
+						dispatch(
+							state.tr.replaceSelection(plainTextPaste(plainText, state.schema)).scrollIntoView()
+						);
 
 						return true; // handled
 					}
@@ -1060,27 +1057,16 @@
 					beforeinput: (view, event) => {
 						// Workaround for Gboard's clipboard suggestion strip which sends
 						// multi-line pastes as 'insertText' rather than a standard paste event.
-						// Manually insert with hard breaks to preserve multi-line formatting.
 						const isAndroid = /Android/i.test(navigator.userAgent);
 						if (isAndroid && event.inputType === 'insertText' && event.data?.includes('\n')) {
 							event.preventDefault();
 
 							const { state, dispatch } = view;
-							const { from, to } = state.selection;
-							const lines = event.data.split('\n');
-							const nodes = [];
-
-							lines.forEach((line, index) => {
-								if (index > 0) {
-									nodes.push(state.schema.nodes.hardBreak.create());
-								}
-								if (line.length > 0) {
-									nodes.push(state.schema.text(line));
-								}
-							});
-
-							const fragment = Fragment.fromArray(nodes);
-							dispatch(state.tr.replaceWith(from, to, fragment).scrollIntoView());
+							const plainText = event.data.replace(/\r\n/g, '\n');
+							const tr = state.selection.$from.parent.type.spec.code
+								? state.tr.insertText(plainText)
+								: state.tr.replaceSelection(plainTextPaste(plainText, state.schema));
+							dispatch(tr.scrollIntoView());
 							return true;
 						}
 						return false;
@@ -1207,25 +1193,13 @@
 											!navigator.userAgent.includes('Version'))); // iOS WebView (in-app browsers)
 
 								if (isMobile && isWebView && plainText.includes('\n')) {
-									// Manually deconstruct the pasted text and insert it with hard breaks
-									// to preserve the multi-line formatting.
 									const { state, dispatch } = view;
-									const { from, to } = state.selection;
-
-									const lines = plainText.split('\n');
-									const nodes = [];
-
-									lines.forEach((line, index) => {
-										if (index > 0) {
-											nodes.push(state.schema.nodes.hardBreak.create());
-										}
-										if (line.length > 0) {
-											nodes.push(state.schema.text(line));
-										}
-									});
-
-									const fragment = Fragment.fromArray(nodes);
-									const tr = state.tr.replaceWith(from, to, fragment);
+									const normalizedText = plainText.replace(/\r\n/g, '\n');
+									const tr = (
+										state.selection.$from.parent.type.spec.code
+											? state.tr.insertText(normalizedText)
+											: state.tr.replaceSelection(plainTextPaste(normalizedText, state.schema))
+									).setMeta('paste', true);
 									dispatch(tr.scrollIntoView());
 									event.preventDefault();
 									return true;

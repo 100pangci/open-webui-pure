@@ -124,6 +124,15 @@
 	<div bind:this={listElement}>
 		<div class="sticky top-0 z-10 bg-white dark:bg-gray-900">
 			<div class="flex h-8 flex-1 items-center w-full gap-2">
+				<div class="sr-only" aria-live="polite" aria-atomic="true">
+					{#if query}
+						{filteredGroups.length === 0
+							? $i18n.t('No groups found')
+							: filteredGroups.length === 1
+								? $i18n.t('1 item')
+								: $i18n.t('{{count}} items', { count: filteredGroups.length })}
+					{/if}
+				</div>
 				<div class="flex min-w-0 flex-1 items-center">
 					<div class="self-center ml-1 mr-3">
 						<Search className="size-3.5" />

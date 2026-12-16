@@ -52,10 +52,13 @@
 			schedulePositionUpdate();
 		});
 		resizeObserver.observe(node);
+		const triggerObserver = new ResizeObserver(schedulePositionUpdate);
+		if (triggerEl) triggerObserver.observe(triggerEl);
 
 		return {
 			destroy() {
 				resizeObserver.disconnect();
+				triggerObserver.disconnect();
 				lastContentHeight = 0;
 				if (node.parentNode) {
 					node.parentNode.removeChild(node);
@@ -139,7 +142,10 @@
 		if (align === 'end') {
 			let right = window.innerWidth - rect.right;
 			// Shift if overflowing left edge
-			const contentWidth = Math.max(contentEl.scrollWidth || 0, contentEl.offsetWidth || 0);
+			const contentWidth = Math.max(
+				contentEl.scrollWidth || 0,
+				parseFloat(getComputedStyle(contentEl).width) || 0
+			);
 			if (right + contentWidth > window.innerWidth) {
 				right = window.innerWidth - contentWidth - 16;
 			}
@@ -148,7 +154,10 @@
 		} else {
 			let left = rect.left;
 			// Shift if overflowing right edge
-			const contentWidth = Math.max(contentEl.scrollWidth || 0, contentEl.offsetWidth || 0);
+			const contentWidth = Math.max(
+				contentEl.scrollWidth || 0,
+				parseFloat(getComputedStyle(contentEl).width) || 0
+			);
 			if (left + contentWidth + 16 > window.innerWidth) {
 				left = window.innerWidth - contentWidth - 16;
 			}
@@ -187,7 +196,10 @@
 		const preferredTop = openAbove
 			? rect.top - constrainedHeight - sideOffset
 			: rect.bottom + sideOffset;
-		const contentWidth = Math.max(contentEl.scrollWidth || 0, contentEl.offsetWidth || 0);
+		const contentWidth = Math.max(
+			contentEl.scrollWidth || 0,
+			parseFloat(getComputedStyle(contentEl).width) || 0
+		);
 		const preferredLeft = align === 'end' && contentWidth ? rect.right - contentWidth : rect.left;
 		const maxLeft = contentWidth ? viewportRight - contentWidth - pad : preferredLeft;
 
@@ -213,6 +225,7 @@
 	}
 
 	function schedulePositionUpdate() {
+		if (!show) return;
 		if (positionFrame != null) cancelAnimationFrame(positionFrame);
 		positionFrame = requestAnimationFrame(() => {
 			positionFrame = undefined;
@@ -232,6 +245,13 @@
 	async function afterOpen() {
 		await tick();
 		positionContent();
+		// Only reveal once the menu has been positioned. Otherwise the first
+		// frame is painted at its static (unpositioned) location for a moment,
+		// which reads as a flicker.
+		positioned = true;
+		// The visibility change above is applied on the next flush; focus() on a
+		// visibility:hidden element is a no-op, so wait for it before focusing.
+		await tick();
 
 		// Re-check after transition renders real dimensions
 		if (visualViewportAware) {
@@ -278,7 +298,9 @@
 	}
 
 	// React to external show changes (e.g. bind:show toggled by parent component)
+	let positioned = false;
 	$: if (show) {
+		positioned = false;
 		afterOpen();
 	}
 
@@ -341,7 +363,7 @@
 
 <svelte:window
 	on:keydown={handleKeydown}
-	on:scroll|capture={positionContent}
+	on:scroll|capture={schedulePositionUpdate}
 	on:resize={positionContent}
 />
 
@@ -365,6 +387,7 @@
 		tabindex="-1"
 		style:max-height={resolvedMaxHeight}
 		style:overflow-y="auto"
+		style:visibility={positioned ? 'visible' : 'hidden'}
 		transition:flyAndScale
 		on:click={(e) => e.stopPropagation()}
 		on:pointerdown={(e) => e.stopPropagation()}
