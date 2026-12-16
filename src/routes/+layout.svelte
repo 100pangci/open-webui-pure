@@ -467,15 +467,16 @@
 	};
 
 	const isCurrentSessionUnauthorized = async (originalFetch) => {
+		const token = localStorage.token;
 		return originalFetch(`${WEBUI_API_BASE_URL}/auths/`, {
 			method: 'GET',
 			headers: {
 				'Content-Type': 'application/json',
-				Authorization: `Bearer ${localStorage.token}`
+				Authorization: `Bearer ${token}`
 			},
 			credentials: 'include'
 		})
-			.then((res) => res.status === 401)
+			.then((res) => res.status === 401 && token === localStorage.token)
 			.catch(() => false);
 	};
 

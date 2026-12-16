@@ -971,7 +971,11 @@
 			role="navigation"
 			aria-label={$i18n.t('Chat history')}
 		>
-			<button
+			<!-- The collapsed rail already contains its own links and buttons.
+			It must not be a <button> itself, otherwise those controls become
+			nested interactive elements that screen readers cannot operate. -->
+			<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
+			<div
 				class="flex flex-col flex-1 {isWindows ? 'cursor-pointer' : 'cursor-[e-resize]'}"
 				on:click={async () => {
 					showSidebar.set(!$showSidebar);
@@ -1090,7 +1094,7 @@
 						{/if}
 					{/each}
 				</div>
-			</button>
+			</div>
 
 			<div>
 				<div>

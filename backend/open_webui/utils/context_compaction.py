@@ -114,11 +114,14 @@ async def compact_messages_for_request(
     checkpoint_message_id = (
         recent_messages[0].get('id') or metadata.get('user_message_id') or metadata.get('message_id')
     )
+    # Retained replies were billed against the pre-compaction history. Preserve their
+    # actual usage for reporting, but do not reuse it as the current context size.
+    stale_ids = [m['id'] for m in recent_messages if m.get('id') and m.get('role') == 'assistant']
     if is_saved_chat_id(chat_id) and checkpoint_message_id:
         await Chats.upsert_message_to_chat_by_id_and_message_id(
             chat_id,
             checkpoint_message_id,
-            {'contextSummary': summary},
+            {'contextSummary': summary, 'meta': {'context_compacted_usage_ids': stale_ids}},
             touch=False,
         )
 
@@ -144,6 +147,7 @@ async def compact_messages_for_request(
                         recent_messages[0].get('id') if recent_messages[0].get('role') == 'user' else None
                     ),
                     'context_summary': summary,
+                    'context_compacted_usage_ids': stale_ids,
                 },
             }
         )
@@ -316,7 +320,23 @@ def _apply_latest_summary_checkpoint(messages: list[dict]) -> tuple[list[dict], 
 
     if summary_idx is None:
         return messages, None
-    return messages[summary_idx:], summary
+    retained = messages[summary_idx:]
+    meta = retained[0].get('meta')
+    ids = (
+        meta.get('context_compacted_usage_ids')
+        if isinstance(meta, dict)
+        else retained[0].get('context_compacted_usage_ids')
+    )
+    stale = {value for value in ids if isinstance(value, str)} if isinstance(ids, list) else set()
+    for idx, message in enumerate(retained):
+        if idx and message.get('id') not in stale:
+            continue
+        item = message.copy()
+        item.pop('usage', None)
+        if isinstance(item.get('info'), dict):
+            item['info'] = {key: value for key, value in item['info'].items() if key != 'usage'}
+        retained[idx] = item
+    return retained, summary
 
 
 def _exceeds_token_threshold(messages: list[dict], system_prompt: str, summary: str | None, threshold: int) -> bool:

@@ -550,8 +550,7 @@
 				class="flex h-[1.6875rem] items-center gap-2 rounded-xl px-2 text-[0.8125rem] w-full hover:bg-gray-100 dark:hover:bg-gray-900 transition cursor-pointer select-none"
 				type="button"
 				on:click={async () => {
-					const res = await userSignOut();
-					localStorage.removeItem('token');
+					const res = await userSignOut().catch(() => null);
 
 					location.href = getLogoutRedirectUrl(res?.redirect_url);
 					show = false;

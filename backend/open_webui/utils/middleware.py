@@ -44,7 +44,7 @@ from open_webui.socket.main import (
     get_event_call,
     get_event_emitter,
 )
-from open_webui.tasks import clear_response_stream, save_response_stream
+from open_webui.tasks import clear_response_stream, finish_reply, save_response_stream
 from open_webui.utils.access_control import has_permission
 from open_webui.utils.auth import get_verified_user_by_id
 from open_webui.utils.access_control.folders import has_folder_access
@@ -876,7 +876,13 @@ async def load_messages_from_db(chat_id: str, message_id: str) -> Optional[list[
 
     db_messages = [msg for msg in db_messages if not is_empty_reply(msg)]
 
-    return [{k: v for k, v in msg.items() if k in MESSAGE_REPLAY_KEYS} for msg in db_messages]
+    replay = []
+    for msg in db_messages:
+        item = {k: v for k, v in msg.items() if k in MESSAGE_REPLAY_KEYS}
+        if msg.get('contextSummary') and isinstance(msg.get('meta'), dict):
+            item['context_compacted_usage_ids'] = msg['meta'].get('context_compacted_usage_ids')
+        replay.append(item)
+    return replay
 
 
 def get_reasoning_format(model: dict) -> str | None:
@@ -934,6 +940,7 @@ def process_messages_with_output(
                 continue
 
         clean_message = dict(message)
+        clean_message.pop('context_compacted_usage_ids', None)
         for key in ('id', 'files', 'output', 'model', 'contextSummary', 'context_summary', 'usage'):
             clean_message.pop(key, None)
         processed.append(clean_message)
@@ -1357,17 +1364,6 @@ async def non_streaming_chat_response_handler(response, ctx):
                             }
                         )
 
-                    await event_emitter(
-                        {
-                            'type': 'chat:completion',
-                            'data': {
-                                'done': True,
-                                'output': response_output,
-                                'title': title,
-                            },
-                        }
-                    )
-
                     # Save message in the database
                     usage = normalize_usage(response_data.get('usage', {}) or {})
 
@@ -1383,6 +1379,18 @@ async def non_streaming_chat_response_handler(response, ctx):
                                 **({'usage': usage} if usage else {}),
                             },
                         )
+
+                    await finish_reply(request.app.state.redis, metadata)
+                    await event_emitter(
+                        {
+                            'type': 'chat:completion',
+                            'data': {
+                                'done': True,
+                                'output': response_output,
+                                'title': title,
+                            },
+                        }
+                    )
 
                     await publish_chat_finished_event(request, user, metadata, title, content, response_output)
 
@@ -2596,6 +2604,7 @@ async def streaming_chat_response_handler(response, ctx):
                     )
 
                 await clear_response_stream(request.app.state.redis, response_stream_task_id)
+                await finish_reply(request.app.state.redis, metadata)
                 await publish_chat_finished_event(
                     request, user, metadata, title, ''.join(content_parts), current_output
                 )

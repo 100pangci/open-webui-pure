@@ -1,10 +1,5 @@
 <script lang="ts">
-	import {
-		estimateTokens,
-		estimateMessagesTokens,
-		estimateUsageGrowth,
-		captureUsageCheckpoint
-	} from '$lib/utils/contextUsage';
+	import { estimateRequestTokens, captureUsageCheckpoint } from '$lib/utils/contextUsage';
 	import { v4 as uuidv4 } from 'uuid';
 	import { toast } from 'svelte-sonner';
 
@@ -58,8 +53,7 @@
 		getPromptVariables,
 		processDetails,
 		removeAllDetails,
-		getCodeBlockContents,
-		getUsageTokenCount
+		getCodeBlockContents
 	} from '$lib/utils';
 	import { createTemporaryChatId, isTemporaryChatId } from '$lib/utils/chatId';
 	import { applyResponseStreamEvent, getOutputText } from './Messages/structuredOutput';
@@ -134,6 +128,8 @@
 
 	let autoScroll = true;
 	let isNearTop = true;
+	let lastScrollHeight = 0;
+	let userScrolled = false;
 	let processing = '';
 	let messagesContainerElement: HTMLDivElement;
 
@@ -227,38 +223,7 @@
 		}
 
 		const messages = createMessagesList(chatHistory, chatHistory.currentId);
-		const systemTokens = estimateTokens(system);
-		let estimatedTokens = systemTokens;
-		let hasUsageCheckpoint = false;
-		let summary = '';
-		let startIdx = 0;
-
-		for (let idx = 0; idx < messages.length; idx += 1) {
-			const value = messages[idx]?.contextSummary ?? messages[idx]?.context_summary;
-			if (typeof value === 'string' && value.trim()) {
-				summary = value;
-				startIdx = idx;
-			}
-		}
-
-		const activeMessages = messages.slice(startIdx);
-
-		for (let idx = activeMessages.length - 1; idx >= 0; idx -= 1) {
-			const usage = activeMessages[idx]?.usage ?? activeMessages[idx]?.info?.usage;
-			const usageTokens = getUsageTokenCount(usage);
-			if (usageTokens) {
-				hasUsageCheckpoint = true;
-				estimatedTokens =
-					usageTokens +
-					estimateUsageGrowth(activeMessages[idx]) +
-					estimateMessagesTokens(activeMessages.slice(idx + 1));
-				break;
-			}
-		}
-
-		if (!hasUsageCheckpoint) {
-			estimatedTokens += estimateTokens(summary) + estimateMessagesTokens(activeMessages);
-		}
+		const estimatedTokens = estimateRequestTokens(messages, system);
 
 		return {
 			tokens: estimatedTokens,
@@ -775,6 +740,12 @@
 				} else if (type === 'context_compaction') {
 					if (data?.checkpoint_message_id && history.messages[data.checkpoint_message_id]) {
 						history.messages[data.checkpoint_message_id].contextSummary = data.context_summary;
+						if (Array.isArray(data.context_compacted_usage_ids)) {
+							history.messages[data.checkpoint_message_id].meta = {
+								...(history.messages[data.checkpoint_message_id].meta ?? {}),
+								context_compacted_usage_ids: data.context_compacted_usage_ids
+							};
+						}
 					}
 					handleContextCompactionStatus(data);
 				} else if (type === 'chat:active') {
@@ -2364,7 +2335,6 @@
 		}
 
 		let _chatId = JSON.parse(JSON.stringify($chatId));
-		_history = structuredClone(_history);
 
 		const responseMessageIds: Record<PropertyKey, string> = {};
 		// If modelId is provided, use it, else use selected model
@@ -2451,7 +2421,7 @@
 
 		await tick();
 
-		// Re-clone history so sendMessageSocket gets the response messages we just added
+		// Clone history so sendMessageSocket gets the response messages we just added
 		_history = structuredClone(history);
 
 		// Vision capability check
@@ -3452,12 +3422,18 @@
 								class=" pb-2.5 flex flex-col justify-between w-full flex-auto overflow-auto h-0 max-w-full z-10 scrollbar-hidden"
 								id="messages-container"
 								bind:this={messagesContainerElement}
+								on:wheel={(e) => (userScrolled = e.deltaY < 0)}
+								on:touchmove={() => (userScrolled = true)}
 								on:scroll={(e) => {
 									if (!messagesContainerElement) return;
+									const { scrollTop, scrollHeight, clientHeight } = messagesContainerElement;
+									// Safari can shift the view up while content re-renders.
 									autoScroll =
-										messagesContainerElement.scrollHeight - messagesContainerElement.scrollTop <=
-										messagesContainerElement.clientHeight + 5;
-									isNearTop = messagesContainerElement.scrollTop <= 100;
+										scrollHeight - scrollTop <= clientHeight + 5 ||
+										(autoScroll && scrollHeight > lastScrollHeight && !userScrolled);
+									isNearTop = scrollTop <= 100;
+									lastScrollHeight = scrollHeight;
+									userScrolled = false;
 								}}
 							>
 								<div class=" h-full w-full flex flex-col">

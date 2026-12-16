@@ -823,7 +823,18 @@
 				ondblclick={renameChatFromDoubleClick}
 				draggable="false"
 			>
-				{@render chatItemContent()}
+				{#snippet child({ props })}
+					<a
+						{...props}
+						href="/c/{id}"
+						role={undefined}
+						aria-haspopup={undefined}
+						aria-expanded={undefined}
+						aria-controls={undefined}
+					>
+						{@render chatItemContent()}
+					</a>
+				{/snippet}
 			</LinkPreview.Trigger>
 
 			<ChatHoverPreview

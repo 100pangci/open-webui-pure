@@ -380,12 +380,16 @@ export const userSignUp = async (
 };
 
 export const userSignOut = async (signal?: AbortSignal) => {
+	// A concurrent 401 during provider logout must not start a second sign-out.
+	const token = localStorage.getItem('token');
+	localStorage.removeItem('token');
 	let error = null;
 
 	const res = await fetch(`${WEBUI_API_BASE_URL}/auths/signout`, {
 		method: 'POST',
 		headers: {
-			'Content-Type': 'application/json'
+			'Content-Type': 'application/json',
+			...(token ? { Authorization: `Bearer ${token}` } : {})
 		},
 		credentials: 'include',
 		signal
