@@ -139,7 +139,10 @@
 		if (align === 'end') {
 			let right = window.innerWidth - rect.right;
 			// Shift if overflowing left edge
-			const contentWidth = Math.max(contentEl.scrollWidth || 0, contentEl.offsetWidth || 0);
+			const contentWidth = Math.max(
+				contentEl.scrollWidth || 0,
+				parseFloat(getComputedStyle(contentEl).width) || 0
+			);
 			if (right + contentWidth > window.innerWidth) {
 				right = window.innerWidth - contentWidth - 16;
 			}
@@ -148,7 +151,10 @@
 		} else {
 			let left = rect.left;
 			// Shift if overflowing right edge
-			const contentWidth = Math.max(contentEl.scrollWidth || 0, contentEl.offsetWidth || 0);
+			const contentWidth = Math.max(
+				contentEl.scrollWidth || 0,
+				parseFloat(getComputedStyle(contentEl).width) || 0
+			);
 			if (left + contentWidth + 16 > window.innerWidth) {
 				left = window.innerWidth - contentWidth - 16;
 			}
@@ -187,7 +193,10 @@
 		const preferredTop = openAbove
 			? rect.top - constrainedHeight - sideOffset
 			: rect.bottom + sideOffset;
-		const contentWidth = Math.max(contentEl.scrollWidth || 0, contentEl.offsetWidth || 0);
+		const contentWidth = Math.max(
+			contentEl.scrollWidth || 0,
+			parseFloat(getComputedStyle(contentEl).width) || 0
+		);
 		const preferredLeft = align === 'end' && contentWidth ? rect.right - contentWidth : rect.left;
 		const maxLeft = contentWidth ? viewportRight - contentWidth - pad : preferredLeft;
 

@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.1] - 2026-12-15
+
+### Changed
+
+- Sync retained fixes from the upstream `dev` branch through `c300080bc`. Pure keeps its feature boundary, dependency set and migration history; per-commit decisions and validation are recorded in [`docs/upstream-audit/2026-12-15-summary.md`](./docs/upstream-audit/2026-12-15-summary.md).
+- Update SQLAlchemy to 2.0.59 and the opt-in Redis client to 8.2.1 (with matching `pyproject.toml` and `uv.lock` pins); no new runtime dependency is added.
+
+### Fixed
+
+- Check `FILE_MAX_SIZE` before reading an upload or remote image into memory, return 413 when exceeded, write local uploads in chunks, compute the upload hash incrementally, and cache repeated chat images during conversion.
+- Stop loading a file's full extracted text for process-status checks, and only bump a chat message's update time when its content actually changes.
+- Filter workspace models by tag using dialect-specific SQL instead of text variants, so models without the requested tag are no longer listed, and return 404 for unregistered OpenAI connections instead of falling back to the first one.
+- Log socket connection failures instead of leaving them uncaught, remove `always_connect`, and delay the frontend socket connection until sign-in so the login page no longer shows a false connection-lost warning.
+- Use a fixed placeholder hash in the auth model and remove the module-level `bcrypt` import.
+- Apply multiline rich-text pasting without trailing spaces, and keep the chat scroll position while editing messages.
+- Ask for confirmation before deleting a shared link or unsharing a chat, keep focus on the API key row after creating or deleting a key, and announce expanded state on Show/Hide buttons.
+- Make the language picker apply on Enter or blur instead of on every keyboard move, keep Enter Key Behavior associated with its label, and stop dropdowns at the viewport edge from jittering.
+- Close submenus when keyboard focus leaves them, keep New Chat on one line in a narrow sidebar, and stop pulsing status dots when reduced motion is enabled.
+- Announce search results in list, picker and member selectors, improve high-contrast checklist/handle/link styles, show a pointer over rich-text links, and let keyboard users copy inline code and math.
+
 ## [0.14.0] - 2026-12-09
 
 ### Changed

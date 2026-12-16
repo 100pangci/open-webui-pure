@@ -83,7 +83,6 @@ if WEBSOCKET_MANAGER == 'redis':
         serializer=JSONOnlyPacket,
         transports=(['websocket'] if ENABLE_WEBSOCKET_SUPPORT else ['polling']),
         allow_upgrades=ENABLE_WEBSOCKET_SUPPORT,
-        always_connect=True,
         client_manager=redis_manager,
         logger=WEBSOCKET_SERVER_LOGGING,
         ping_interval=WEBSOCKET_SERVER_PING_INTERVAL,
@@ -98,7 +97,6 @@ else:
         serializer=JSONOnlyPacket,
         transports=(['websocket'] if ENABLE_WEBSOCKET_SUPPORT else ['polling']),
         allow_upgrades=ENABLE_WEBSOCKET_SUPPORT,
-        always_connect=True,
         logger=WEBSOCKET_SERVER_LOGGING,
         ping_interval=WEBSOCKET_SERVER_PING_INTERVAL,
         ping_timeout=WEBSOCKET_SERVER_PING_TIMEOUT,
@@ -435,8 +433,12 @@ async def _authenticate(sid: str, token: str | None, environ=None) -> dict | Non
 
 @sio.event
 async def connect(sid, environ, auth):
-    if auth and 'token' in auth:
-        await _authenticate(sid, auth['token'], environ)
+    # An error here would leave the client waiting for its connect answer forever.
+    try:
+        if auth and 'token' in auth:
+            await _authenticate(sid, auth['token'], environ)
+    except Exception:
+        log.exception('Socket connect failed for %s', sid)
 
 
 @sio.on('user-join')

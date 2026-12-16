@@ -189,6 +189,15 @@
 {:else}
 	<div class="sticky top-0 z-10 bg-white dark:bg-gray-900">
 		<div class="flex h-8 flex-1 items-center w-full gap-2">
+			<div class="sr-only" aria-live="polite" aria-atomic="true">
+				{#if query && total !== null}
+					{total === 0
+						? $i18n.t('No results found')
+						: total === 1
+							? $i18n.t('1 item')
+							: $i18n.t('{{count}} items', { count: total })}
+				{/if}
+			</div>
 			<div class="flex min-w-0 flex-1 items-center">
 				<div class="self-center ml-1 mr-3">
 					<Search className="size-3.5" />
@@ -398,7 +407,7 @@
 									<div>
 										<span class="relative flex size-1.5">
 											<span
-												class="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-400 opacity-75"
+												class="absolute inline-flex h-full w-full motion-safe:animate-ping rounded-full bg-green-400 opacity-75"
 											></span>
 											<span class="relative inline-flex size-1.5 rounded-full bg-green-500"></span>
 										</span>

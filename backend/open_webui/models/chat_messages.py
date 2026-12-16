@@ -217,38 +217,47 @@ class ChatMessageTable:
     @staticmethod
     def _apply_message_data(message: ChatMessage, data: dict, now: int) -> None:
         """Overwrite only the fields the payload carries."""
+        changed = False
+
+        def assign(field: str, value) -> None:
+            nonlocal changed
+            if getattr(message, field) != value:
+                changed = True
+            setattr(message, field, value)
+
         if 'role' in data:
-            message.role = data['role']
+            assign('role', data['role'])
         if 'parent_id' in data or 'parentId' in data:
-            message.parent_id = data.get('parent_id') or data.get('parentId')
+            assign('parent_id', data.get('parent_id') or data.get('parentId'))
         if 'content' in data:
-            message.content = data.get('content')
+            assign('content', data.get('content'))
         if 'output' in data:
-            message.output = data.get('output')
+            assign('output', data.get('output'))
         if 'model_id' in data or 'model' in data:
-            message.model_id = data.get('model_id') or data.get('model')
+            assign('model_id', data.get('model_id') or data.get('model'))
         if 'files' in data:
-            message.files = data.get('files')
+            assign('files', data.get('files'))
         if 'sources' in data:
-            message.sources = data.get('sources')
+            assign('sources', data.get('sources'))
         if 'embeds' in data:
-            message.embeds = data.get('embeds')
+            assign('embeds', data.get('embeds'))
         if 'meta' in data:
-            message.meta = data.get('meta')
+            assign('meta', data.get('meta'))
         if 'done' in data:
-            message.done = data['done']
+            assign('done', data['done'])
         if 'status_history' in data or 'statusHistory' in data:
-            message.status_history = data.get('status_history') or data.get('statusHistory')
+            assign('status_history', data.get('status_history') or data.get('statusHistory'))
         if 'error' in data:
-            message.error = data.get('error')
+            assign('error', data.get('error'))
         if 'context_summary' in data or 'contextSummary' in data:
-            message.context_summary = data.get('context_summary') or data.get('contextSummary')
+            assign('context_summary', data.get('context_summary') or data.get('contextSummary'))
 
         usage = get_usage(data)
         if usage:
             existing_usage = normalize_usage(message.usage)
-            message.usage = existing_usage if usage == existing_usage else merge_usage(existing_usage, usage)
-        message.updated_at = now
+            assign('usage', existing_usage if usage == existing_usage else merge_usage(existing_usage, usage))
+        if changed:
+            message.updated_at = now
 
     @staticmethod
     def _build_message(composite_id: str, chat_id: str, user_id: str, data: dict, now: int) -> ChatMessage:

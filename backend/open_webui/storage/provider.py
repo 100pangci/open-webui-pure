@@ -16,7 +16,7 @@ class StorageProvider(ABC):
         pass
 
     @abstractmethod
-    def upload_file(self, file: BinaryIO, filename: str, tags: Dict[str, str]) -> Tuple[bytes, str]:
+    def upload_file(self, file: BinaryIO, filename: str, tags: Dict[str, str]) -> Tuple[int, str]:
         pass
 
     @abstractmethod
@@ -30,14 +30,18 @@ class StorageProvider(ABC):
 
 class LocalStorageProvider(StorageProvider):
     @staticmethod
-    def upload_file(file: BinaryIO, filename: str, tags: Dict[str, str]) -> Tuple[bytes, str]:
-        contents = file.read()
-        if not contents:
+    def upload_file(file: BinaryIO, filename: str, tags: Dict[str, str]) -> Tuple[int, str]:
+        first_chunk = file.read(64 * 1024)
+        if not first_chunk:
             raise ValueError(ERROR_MESSAGES.EMPTY_CONTENT)
         file_path = os.path.join(UPLOAD_DIR, filename)
+        size = len(first_chunk)
         with open(file_path, 'wb') as f:
-            f.write(contents)
-        return contents, file_path
+            f.write(first_chunk)
+            while chunk := file.read(64 * 1024):
+                size += len(chunk)
+                f.write(chunk)
+        return size, file_path
 
     @staticmethod
     def get_file(file_path: str) -> str:

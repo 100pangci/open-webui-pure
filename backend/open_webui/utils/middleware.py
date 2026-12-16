@@ -807,6 +807,7 @@ async def chat_image_generation_handler(request: Request, form_data: dict, extra
 
 async def convert_url_images_to_base64(form_data, user=None):
     messages = form_data.get('messages', [])
+    image_cache: dict[tuple[str, str], str | None] = {}
 
     for message in messages:
         content = message.get('content')
@@ -827,12 +828,18 @@ async def convert_url_images_to_base64(form_data, user=None):
                 image_url = image_url_data
             else:
                 image_url = ''
-            if image_url.startswith('data:image/'):
+            if not image_url or image_url.startswith('data:image/'):
                 new_content.append(item)
                 continue
 
+            cache_key = ('url', image_url) if image_url.startswith('http') else ('file', image_url)
             try:
-                base64_data = await get_image_base64_from_url(image_url, user=user)
+                if cache_key in image_cache:
+                    base64_data = image_cache[cache_key]
+                else:
+                    base64_data = await get_image_base64_from_url(image_url, user=user)
+                    image_cache[cache_key] = base64_data
+
                 if base64_data:
                     image_url_payload = {'url': base64_data}
                     if isinstance(image_url_data, dict) and image_url_data.get('detail'):

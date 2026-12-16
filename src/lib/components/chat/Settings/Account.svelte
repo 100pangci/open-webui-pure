@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { toast } from 'svelte-sonner';
-	import { onMount, getContext } from 'svelte';
+	import { onMount, getContext, tick } from 'svelte';
 
 	import { user, config } from '$lib/stores';
 	import {
@@ -52,6 +52,8 @@
 	let APIKeyCopied = false;
 	let showAPIKeyMenu = false;
 	let showDeleteAPIKeyConfirm = false;
+	let createAPIKeyButton: HTMLButtonElement;
+	let APIKeyMenuButton: HTMLButtonElement;
 	let variableRows: { key: string; value: string }[] = [];
 	let variableModalOpen = false;
 	let variableFormIndex: number | null = null;
@@ -181,6 +183,8 @@
 		APIKey = await createAPIKey(localStorage.token);
 		if (APIKey) {
 			toast.success($i18n.t('API Key created.'));
+			await tick();
+			APIKeyMenuButton?.focus();
 		} else {
 			toast.error($i18n.t('Failed to create API Key.'));
 		}
@@ -195,6 +199,8 @@
 		if (res) {
 			APIKey = '';
 			toast.success($i18n.t('API Key deleted.'));
+			await tick();
+			createAPIKeyButton?.focus();
 		}
 	};
 
@@ -380,6 +386,7 @@
 					<button
 						class={actionButtonClass}
 						type="button"
+						aria-expanded={showAPIKeys}
 						on:click={() => {
 							showAPIKeys = !showAPIKeys;
 						}}>{showAPIKeys ? $i18n.t('Hide') : $i18n.t('Show')}</button
@@ -503,6 +510,7 @@
 										<Dropdown bind:show={showAPIKeyMenu} align="end" sideOffset={4}>
 											<Tooltip content={$i18n.t('More')}>
 												<button
+													bind:this={APIKeyMenuButton}
 													type="button"
 													class="rounded-sm px-1.5 py-1 text-gray-500 transition hover:text-gray-700 dark:hover:text-gray-300"
 													aria-label={$i18n.t('More')}
@@ -541,6 +549,7 @@
 										</Dropdown>
 									{:else}
 										<button
+											bind:this={createAPIKeyButton}
 											class="inline-flex items-center gap-1.5 {actionButtonClass}"
 											type="button"
 											on:click={() => {

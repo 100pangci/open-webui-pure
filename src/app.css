@@ -415,6 +415,10 @@ input[type='number'] {
 	text-align: start;
 }
 
+.ProseMirror a {
+	cursor: pointer;
+}
+
 p[dir='auto'] {
 	unicode-bidi: plaintext;
 }
@@ -444,6 +448,10 @@ html.high-contrast :is(input, textarea, [contenteditable='true'], .ProseMirror):
 /* #676767 is 3.17:1 on the dark canvas; the light value already passes. */
 html.high-contrast.dark .ProseMirror p.is-editor-empty:first-child::before {
 	color: var(--color-gray-500);
+}
+
+html.high-contrast .tiptap ul[data-type='taskList'] li[data-checked='true'] > div {
+	opacity: 1;
 }
 
 .tiptap ul[data-type='taskList'] {
@@ -807,6 +815,10 @@ body {
 	background: rgba(0, 0, 0, 0.06);
 }
 
+html.high-contrast .pm-list-drag-handle {
+	opacity: 1;
+}
+
 :root {
 	--pm-accent: color-mix(in oklab, Highlight 70%, transparent);
 	--pm-fill-target: color-mix(in oklab, Highlight 26%, transparent);
@@ -927,6 +939,20 @@ body {
 	html:where(.high-contrast):not(:where(.dark)) :is(.text-gray-500, .text-gray-600) {
 		color: var(--color-gray-700);
 	}
+
+	html:where(.high-contrast):not(:where(.dark)) .text-sky-600 {
+		color: var(--color-sky-800);
+	}
+}
+
+html.high-contrast .tiptap ul[data-type='taskList'] li > label {
+	position: relative;
+}
+
+html.high-contrast .tiptap ul[data-type='taskList'] li > label::before {
+	content: '';
+	position: absolute;
+	inset: -0.3125rem;
 }
 
 html.high-contrast:not(.dark) :is(.app-muted, .app-icon-muted, .tiptap table) {

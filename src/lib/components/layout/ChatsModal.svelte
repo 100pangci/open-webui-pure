@@ -52,6 +52,17 @@
 	export let allChatsLoaded = false;
 	export let chatListLoading = false;
 
+	let resultsMessage = '';
+	$: if (chatList !== null && !chatListLoading)
+		resultsMessage =
+			query && !(chatList.length && !allChatsLoaded)
+				? chatList.length === 0
+					? $i18n.t('No results found')
+					: chatList.length === 1
+						? $i18n.t('1 item')
+						: $i18n.t('{{count}} items', { count: chatList.length })
+				: '';
+
 	let selectedChatId = null;
 	let selectedIdx = 0;
 	let showDeleteConfirmDialog = false;
@@ -150,6 +161,7 @@
 								/>
 							</svg>
 						</div>
+						<div class="sr-only" aria-live="polite" aria-atomic="true">{resultsMessage}</div>
 						<input
 							class=" w-full text-sm pr-4 py-1 rounded-r-xl outline-hidden bg-transparent"
 							bind:value={query}

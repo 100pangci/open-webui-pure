@@ -89,6 +89,8 @@
 	let models = null;
 	let total = null;
 
+	$: hasFilters = Boolean(query || selectedTag || viewOption);
+
 	let searchDebounceTimer;
 
 	$: if (loaded) {
@@ -519,6 +521,15 @@
 
 	<div bind:this={listElement} class="space-y-1">
 		<div class="flex h-8 flex-1 items-center w-full gap-2">
+			<div class="sr-only" aria-live="polite" aria-atomic="true">
+				{#if hasFilters && total !== null}
+					{total === 0
+						? $i18n.t('No models found')
+						: total === 1
+							? $i18n.t('1 item')
+							: $i18n.t('{{count}} items', { count: total })}
+				{/if}
+			</div>
 			<div class="flex min-w-0 flex-1 items-center">
 				<div class=" self-center ml-1 mr-3">
 					<Search className="size-3.5" />

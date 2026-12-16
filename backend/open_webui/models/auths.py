@@ -6,7 +6,6 @@ import logging
 import uuid
 from typing import Optional
 
-import bcrypt
 from open_webui.internal.db import Base, JSONField, get_async_db_context
 from open_webui.models.users import User, UserModel, UserProfileImageResponse, Users
 from open_webui.utils.validate import validate_profile_image_url
@@ -20,7 +19,7 @@ log = logging.getLogger(__name__)
 # Pre-computed hash verified on signin paths that lack a real credential
 # (unknown user, inactive account) so response timing cannot reveal
 # whether an account exists (CWE-208).
-PLACEHOLDER_HASH = bcrypt.hashpw(b'placeholder', bcrypt.gensalt()).decode('utf-8')
+PLACEHOLDER_HASH = '$2b$12$C8gZEAoMcuor/vGrHZReWe7UuT.ChnmV6eAfp8.qZJj5ZUxJbUeXy'
 
 
 class Auth(Base):  # credential ↔ user linkage

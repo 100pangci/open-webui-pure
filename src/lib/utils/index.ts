@@ -1796,3 +1796,24 @@ export const parseFrontmatter = (content) => {
 	}
 	return {};
 };
+
+export const autoResizeTextarea = (textarea: HTMLTextAreaElement) => {
+	const scrolledAncestors: { element: HTMLElement; top: number }[] = [];
+	let parent = textarea.parentElement;
+	while (parent) {
+		if (parent.scrollTop > 0) {
+			scrolledAncestors.push({ element: parent, top: parent.scrollTop });
+		}
+		parent = parent.parentElement;
+	}
+
+	textarea.style.height = '';
+	const height = textarea.scrollHeight;
+	if (height > 0) {
+		textarea.style.height = `${height}px`;
+	}
+
+	for (const { element, top } of scrolledAncestors) {
+		if (element.scrollTop !== top) element.scrollTop = top;
+	}
+};

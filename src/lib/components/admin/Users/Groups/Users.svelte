@@ -298,6 +298,15 @@
 				<div class=" self-center mr-3">
 					<Search />
 				</div>
+				<div class="sr-only" aria-live="polite" aria-atomic="true">
+					{#if query && total !== null}
+						{total === 0
+							? $i18n.t('No users were found.')
+							: total === 1
+								? $i18n.t('1 item')
+								: $i18n.t('{{count}} items', { count: total })}
+					{/if}
+				</div>
 				<input
 					class=" w-full text-sm pr-4 rounded-r-xl outline-hidden bg-transparent"
 					bind:value={query}

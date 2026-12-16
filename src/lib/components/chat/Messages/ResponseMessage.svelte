@@ -14,7 +14,8 @@
 		sanitizeResponseContent,
 		formatMessageTimestamp,
 		formatMessageTimestampFull,
-		removeAllDetails
+		removeAllDetails,
+		autoResizeTextarea
 	} from '$lib/utils';
 	import { WEBUI_API_BASE_URL } from '$lib/constants';
 	import equal from 'fast-deep-equal';
@@ -240,13 +241,7 @@
 		await tick();
 
 		if (!editedOutput && editTextAreaElement) {
-			const messagesContainer = document.getElementById('messages-container');
-			const savedScrollTop = messagesContainer?.scrollTop ?? 0;
-
-			editTextAreaElement.style.height = '';
-			editTextAreaElement.style.height = `${editTextAreaElement.scrollHeight}px`;
-
-			if (messagesContainer) messagesContainer.scrollTop = savedScrollTop;
+			autoResizeTextarea(editTextAreaElement);
 			editTextAreaElement?.focus({ preventScroll: true });
 		}
 	};
@@ -490,14 +485,7 @@
 										class=" bg-transparent outline-hidden focus-visible:outline-none! w-full resize-none text-[0.9375rem]"
 										bind:value={editedContent}
 										on:input={(e) => {
-											const messagesContainer = document.getElementById('messages-container');
-											const savedScrollTop = messagesContainer?.scrollTop ?? 0;
-											const textarea = e.currentTarget;
-
-											textarea.style.height = '';
-											textarea.style.height = `${textarea.scrollHeight}px`;
-
-											if (messagesContainer) messagesContainer.scrollTop = savedScrollTop;
+											autoResizeTextarea(e.currentTarget);
 										}}
 										on:keydown={(e) => {
 											if (e.isComposing || e.keyCode === 229) return;
