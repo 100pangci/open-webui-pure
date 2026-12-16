@@ -4,6 +4,7 @@
 	"{{ models }}": "",
 	"{{COUNT}} extracted lines": "",
 	"{{COUNT}} hidden lines": "",
+	"{{count}} items_one": "",
 	"{{count}} items_other": "",
 	"{{COUNT}} members": "",
 	"{{count}} of {{total}} accessible_one": "",
