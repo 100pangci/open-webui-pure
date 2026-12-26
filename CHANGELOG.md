@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.2] - 2026-12-26
+
+### Changed
+
+- Sync retained fixes from upstream v0.14.3 and the `dev`/`main` heads through `329d62a727` / `8f8ff29b4c`. Pure keeps its feature boundary, dependency set and migration history; per-commit decisions and validation are recorded in [`docs/upstream-audit/2026-12-26-summary.md`](./docs/upstream-audit/2026-12-26-summary.md).
+- Update PyJWT to 2.15.1, authlib to 1.9.11 and joserfc to 1.7.7 (with matching `pyproject.toml` and `uv.lock` pins); no new runtime dependency is added.
+- Default WebSocket compression off for streaming and derive the stream response buffer cap from the upload size limit when unset.
+
+### Fixed
+
+- Reject inactive models and inactive base models, check access for every model named in a multi-model request, and only treat a base model's own row as its access record; model import reports inaccessible knowledge files instead of silently skipping models.
+- Only allow credentials for explicit CORS origins, remove HSTS/Alt-Svc and related upstream proxy headers, stop keeping upstream response cookies in the shared HTTP pool, scope OAuth profile picture tokens to the provider origin, and mark OAuth cookies Secure on HTTPS.
+- Validate and strip whitespace in email forms, use a placeholder password hash on empty or malformed credentials, harden LDAP error handling and new-user password hashing, and refuse to start with `WEBUI_AUTH=true` while the built-in `admin@localhost` account still uses its default password.
+- Escape LIKE wildcards in chat, model, prompt, shared-chat, group and user searches, bound chat search length and tag counts, tighten prompt-variable, mention, markdown-image and reasoning-tag patterns, and harden OAuth token refresh responses.
+- Reuse an existing database session inside open transactions, download a consistent SQLite backup snapshot, skip extracted text on file content reads, return `media_type` for cached file responses, and validate common image formats before decoding.
+- Return provider errors instead of blank replies when a stream ends with `finish_reason=error`, keep prompt-cache markers through Responses conversions and system message merging, recognize reasoning tags inside code fences, avoid cyclic/role-less messages in compaction and replay, and normalize duplicate-case payload keys before upstream requests.
+- Check share mode when creating a subfolder in someone else's folder, list actually shared chats when unsharing all, and make model list filtering non-mutating.
+- Prefill account settings from the current user without overwriting edits during slow reloads, paste inline code without dropping the preceding character, render Markdown/code previews for `process=false` files, preserve the last usable Socket session id during reconnects, fall back to polling when WebSocket connections fail, and keep reasoning blocks and provider errors visible while streaming.
+- Parse quoted CSV fields in admin user imports, restore edited/regenerated ChatGPT import branches, keep inline media tags as Markdown blocks, use the current location for sign-in redirects, and tighten variable/placeholder patterns in rich text and workspace editors.
+- Keep model tabs and picker selections announced to assistive technology, preserve focus after keyboard Stop, honor reduced-motion on onboarding, and let keyboard users leave code blocks with Tab.
+
 ## [0.14.1] - 2026-12-15
 
 ### Changed
