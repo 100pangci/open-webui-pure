@@ -93,7 +93,7 @@
 
 	const updateHandler = (content) => {
 		if (content) {
-			if (done) {
+			if (done || !lastContent) {
 				cancelAnimationFrame(pendingUpdate);
 				pendingUpdate = null;
 				parseTokens();

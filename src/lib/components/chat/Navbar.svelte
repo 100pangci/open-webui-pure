@@ -203,6 +203,7 @@
 										}
 									}}
 									aria-label={$i18n.t(`Temporary Chat`)}
+									aria-pressed={$temporaryChatEnabled}
 								>
 									{#if $temporaryChatEnabled}
 										<ChatBubbleDottedChecked className="size-4.5" strokeWidth="1.5" />

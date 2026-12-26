@@ -377,7 +377,7 @@
 							title={detailToken.summary}
 							open={$settings?.expandDetails ?? false}
 							attributes={detailToken?.attributes}
-							messageDone={done}
+							messageDone={done || detailToken?.attributes?.done === 'true'}
 							className="w-full"
 							buttonClassName={detailButtonClassName}
 							dir="auto"
@@ -387,7 +387,7 @@
 									id={`${id}-${tokenIdx}-${detailIdx}-d`}
 									tokens={marked.lexer(decode(detailToken.text))}
 									attributes={detailToken?.attributes}
-									{done}
+									done={done || detailToken?.attributes?.done === 'true'}
 									{save}
 									{preview}
 									{onPreview}
@@ -404,7 +404,7 @@
 							open={false}
 							disabled={true}
 							attributes={detailToken?.attributes}
-							messageDone={done}
+							messageDone={done || detailToken?.attributes?.done === 'true'}
 							className="w-full"
 							buttonClassName={detailButtonClassName}
 							dir="auto"
@@ -421,7 +421,7 @@
 				title={token.summary}
 				open={$settings?.expandDetails ?? false}
 				attributes={token?.attributes}
-				messageDone={done}
+				messageDone={done || token?.attributes?.done === 'true'}
 				className="w-full space-y-2"
 				buttonClassName={detailButtonClassName}
 				dir="auto"
@@ -431,7 +431,7 @@
 						id={`${id}-${tokenIdx}-d`}
 						tokens={marked.lexer(decode(token.text))}
 						attributes={token?.attributes}
-						{done}
+						done={done || token?.attributes?.done === 'true'}
 						{save}
 						{preview}
 						{onPreview}

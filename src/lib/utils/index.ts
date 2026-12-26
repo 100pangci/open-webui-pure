@@ -820,75 +820,89 @@ const extractOpenAIMessageContent = (message): string => {
 };
 
 const convertOpenAIMessages = (convo) => {
-	// Parse OpenAI chat messages and create chat dictionary for creating new chats
-	const mapping = convo['mapping'];
-	const messages = [];
-	let currentId = '';
-	let lastId = null;
+	// Unpack the OpenAI message map into our chat shape. Moving day for conversations.
+	const mapping = convo['mapping'] ?? {};
+	const history: { currentId: string; messages: Record<string, Record<string, any>> } = {
+		currentId: '',
+		messages: {}
+	};
 	const uniqueModels = new Set<string>();
+	const visitedNodeIds = new Set<string>();
+	let lastMessageId = '';
 
-	for (const message_id in mapping) {
-		const message = mapping[message_id];
-		currentId = message_id;
-		try {
-			if (
-				messages.length == 0 &&
-				(message['message'] == null ||
-					(message['message']['content']['parts']?.[0] == '' &&
-						message['message']['content']['text'] == null))
-			) {
-				// Skip chat messages with no content
-				continue;
-			} else {
-				const role = message['message']?.['author']?.['role'];
-				// Skip system and tool messages — they don't map to user/assistant
-				if (role === 'system' || role === 'tool') {
-					continue;
-				}
+	const stack: Array<[string, string | null]> = [];
+	const rootIds = Object.keys(mapping).filter((nodeId) => {
+		const parentId = mapping[nodeId]?.['parent'];
+		return !parentId || !mapping[parentId];
+	});
+	for (let i = rootIds.length - 1; i >= 0; i--) {
+		stack.push([rootIds[i], null]);
+	}
 
-				const model = message['message']?.['metadata']?.['model_slug'] || 'gpt-3.5-turbo';
-				const timestamp = message['message']?.['create_time']
-					? Math.floor(message['message']['create_time'])
-					: undefined;
+	while (stack.length > 0) {
+		const [nodeId, parentId] = stack.pop()!;
+		if (visitedNodeIds.has(nodeId)) continue;
+		const node = mapping[nodeId];
+		if (!node) continue;
+		visitedNodeIds.add(nodeId);
 
-				const new_chat: Record<string, any> = {
-					id: message_id,
-					parentId: lastId,
-					childrenIds: message['children'] || [],
-					role: role !== 'user' ? 'assistant' : 'user',
-					content: extractOpenAIMessageContent(message['message']),
-					model,
-					done: true,
-					context: null,
-					...(timestamp !== undefined && { timestamp })
-				};
+		let nextParentId = parentId;
+		const message = node['message'];
+		const role = message?.['author']?.['role'];
+		const isHidden = message?.['metadata']?.['is_visually_hidden_from_conversation'];
+		const recipient = message?.['recipient'];
+		const isChatMessage =
+			!isHidden &&
+			(role === 'user' || (role === 'assistant' && (!recipient || recipient === 'all')));
+		const content = isChatMessage ? extractOpenAIMessageContent(message) : '';
 
-				if (role !== 'user') {
-					uniqueModels.add(model);
-				}
+		if (content.trim() !== '') {
+			const model = message['metadata']?.['model_slug'] || 'gpt-3.5-turbo';
+			const timestamp = message['create_time'] ? Math.floor(message['create_time']) : undefined;
 
-				messages.push(new_chat);
-				lastId = currentId;
+			history.messages[nodeId] = {
+				id: nodeId,
+				parentId,
+				childrenIds: [],
+				role,
+				content,
+				model,
+				done: true,
+				context: null,
+				...(timestamp !== undefined && { timestamp })
+			};
+
+			if (role === 'assistant') {
+				uniqueModels.add(model);
 			}
-		} catch (error) {
-			console.log('Error with', message, '\nError:', error);
+
+			if (parentId !== null) {
+				history.messages[parentId].childrenIds.push(nodeId);
+			}
+			lastMessageId = nodeId;
+			nextParentId = nodeId;
+		}
+
+		if (nodeId === convo['current_node'] && nextParentId !== null) {
+			history.currentId = nextParentId;
+		}
+
+		const children = node['children'];
+		if (Array.isArray(children)) {
+			for (let i = children.length - 1; i >= 0; i--) {
+				stack.push([children[i], nextParentId]);
+			}
 		}
 	}
 
-	// Fix up the last message's childrenIds to be empty (it's the leaf node in our
-	// linear chain regardless of what the original tree structure had)
-	if (messages.length > 0) {
-		messages[messages.length - 1].childrenIds = [];
+	if (!history.currentId) {
+		history.currentId = lastMessageId;
 	}
 
-	const history: Record<PropertyKey, (typeof messages)[number]> = {};
-	messages.forEach((obj) => (history[obj.id] = obj));
+	const messages = createMessagesList(history, history.currentId);
 
 	const chat = {
-		history: {
-			currentId: currentId,
-			messages: history // Need to convert this to not a list and instead a json object
-		},
+		history,
 		models: uniqueModels.size > 0 ? [...uniqueModels] : ['gpt-3.5-turbo'],
 		messages: messages,
 		options: {},
@@ -1381,8 +1395,8 @@ export const nameToId = (name: string): string => {
 };
 
 export const extractInputVariables = (text: string): Record<string, any> => {
-	const regex = /{{\s*([^|}\s]+)\s*\|\s*([^}]+)\s*}}/g;
-	const regularRegex = /{{\s*([^|}\s]+)\s*}}/g;
+	const regex = /{{\s*([^|{}\s]+)\s*\|([^{}]+)}}/g;
+	const regularRegex = /{{\s*([^|{}\s]+)\s*}}/g;
 	const variables: Record<string, any> = {};
 	let match;
 	// Use exec() loop instead of matchAll() for better compatibility
@@ -1447,9 +1461,7 @@ export const splitProperties = (str: string, delimiter: string): string[] => {
 		current += char;
 	}
 
-	if (current.trim()) {
-		result.push(current.trim());
-	}
+	result.push(current.trim());
 
 	return result;
 };
@@ -1816,4 +1828,43 @@ export const autoResizeTextarea = (textarea: HTMLTextAreaElement) => {
 	for (const { element, top } of scrolledAncestors) {
 		if (element.scrollTop !== top) element.scrollTop = top;
 	}
+};
+
+// Simple CSV parser that handles quoted fields
+export const parseCsv = (text: string, delimiter: string): string[][] => {
+	const rows: string[][] = [];
+	let row: string[] = [];
+	let field = '';
+	let inQuotes = false;
+	for (let i = 0; i < text.length; i++) {
+		const ch = text[i];
+		if (inQuotes) {
+			if (ch === '"') {
+				if (text[i + 1] === '"') {
+					field += '"';
+					i++;
+				} else {
+					inQuotes = false;
+				}
+			} else {
+				field += ch;
+			}
+		} else if (ch === '"' && field.trim() === '') {
+			inQuotes = true;
+		} else if (ch === delimiter) {
+			row.push(field);
+			field = '';
+		} else if (ch === '\n' || (ch === '\r' && text[i + 1] === '\n')) {
+			if (ch === '\r') i++;
+			row.push(field);
+			field = '';
+			rows.push(row);
+			row = [];
+		} else {
+			field += ch;
+		}
+	}
+	row.push(field);
+	rows.push(row);
+	return rows;
 };

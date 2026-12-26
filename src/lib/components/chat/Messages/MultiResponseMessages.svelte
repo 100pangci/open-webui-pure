@@ -270,6 +270,8 @@
 							: ''}"
 					>
 						<div
+							role="tablist"
+							aria-label={$i18n.t('Models')}
 							class="flex gap-2 scrollbar-none overflow-x-auto w-fit text-center font-normal bg-transparent pt-1 text-sm"
 							on:wheel|preventDefault={(e) => {
 								e.currentTarget.scrollLeft += e.deltaY;
@@ -286,6 +288,8 @@
 									{@const model = $models.find((m) => m.id === history.messages[_messageId]?.model)}
 
 									<button
+										role="tab"
+										aria-selected={selectedModelIdx == modelIdx}
 										class="min-w-fit {selectedModelIdx == modelIdx
 											? ' dark:border-gray-300 '
 											: ' opacity-35 border-transparent'} pb-1.5 px-2.5 transition border-b-2"

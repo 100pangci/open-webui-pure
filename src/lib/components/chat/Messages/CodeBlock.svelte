@@ -225,10 +225,15 @@
 				</div>
 			</div>
 
+			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<div
 				class="language-{lang} rounded-t-2xl -mt-8 {editorClassName
 					? editorClassName
 					: 'rounded-b-2xl'} overflow-hidden"
+				on:keydown|capture={(event) => {
+					// Tab moves focus on, so keyboard users are not trapped in the code block
+					if (event.key === 'Tab') event.stopPropagation();
+				}}
 			>
 				<div class=" pt-6.5 bg-white dark:bg-black"></div>
 

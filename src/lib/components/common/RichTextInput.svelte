@@ -140,7 +140,7 @@
 	import { Fragment, Slice, DOMParser } from 'prosemirror-model';
 	import { EditorState, Plugin, PluginKey, TextSelection, Selection } from 'prosemirror-state';
 	import { Decoration, DecorationSet } from 'prosemirror-view';
-	import { Editor, Extension, markInputRule, mergeAttributes } from '@tiptap/core';
+	import { Editor, Extension, markInputRule, markPasteRule, mergeAttributes } from '@tiptap/core';
 
 	import { AIAutocompletion } from './RichTextInput/AutoCompletion.js';
 
@@ -171,11 +171,20 @@
 	// matched for position but not captured/deleted.
 	// Upstream fix: https://github.com/ueberdosis/tiptap/pull/7124
 	const backtickInputRegex = /(?<=\s|^)`([^`]+)`(?!`)$/;
+	const backtickPasteRegex = /(?<!`)`([^`]+)`(?!`)/g;
 	const FixedCode = Code.extend({
 		addInputRules() {
 			return [
 				markInputRule({
 					find: backtickInputRegex,
+					type: this.type
+				})
+			];
+		},
+		addPasteRules() {
+			return [
+				markPasteRule({
+					find: backtickPasteRegex,
 					type: this.type
 				})
 			];
@@ -556,7 +565,7 @@
 		doc.descendants((node, pos) => {
 			if (node.isText && node.text) {
 				const text = node.text;
-				const replacedText = text.replace(/{{\s*([^|}]+)(?:\|[^}]*)?\s*}}/g, (match, varName) => {
+				const replacedText = text.replace(/{{([^|{}]+)(?:\|[^{}]*)?}}/g, (match, varName) => {
 					const trimmedVarName = varName.trim();
 					return variables.hasOwnProperty(trimmedVarName)
 						? String(variables[trimmedVarName])
