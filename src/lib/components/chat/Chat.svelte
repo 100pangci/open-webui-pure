@@ -952,6 +952,9 @@
 		savedModelIds();
 	}
 
+	// The socket has no id while it reconnects.
+	let sessionId: string | undefined = $socket?.id;
+
 	const hasPendingAssistantLeaf = (messageId: string | null = null) =>
 		(messageId ? [history.messages[messageId]] : Object.values(history.messages)).some(
 			(message: any) =>
@@ -959,6 +962,7 @@
 		);
 
 	const handleSocketConnect = async () => {
+		sessionId = $socket?.id;
 		if (!$chatId || !$socket?.id) {
 			return;
 		}
@@ -2667,7 +2671,7 @@
 				...(useChatVariablesFallback ? { chat_variables: chatVariables } : {}),
 				model_item: $models.find((m) => m.id === model.id),
 
-				session_id: $socket?.id,
+				session_id: sessionId,
 				chat_id: _chatId || undefined,
 				folder_id: $selectedFolder?.id ?? undefined,
 

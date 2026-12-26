@@ -22,7 +22,7 @@ from open_webui.storage.provider import Storage
 from open_webui.utils.ssrf import ssrf_safe_get
 
 BASE64_IMAGE_URL_PREFIX = re.compile(r'data:image/\w+;base64,', re.IGNORECASE)
-MARKDOWN_IMAGE_URL_PATTERN = re.compile(r'!\[(.*?)\]\((.+?)\)', re.IGNORECASE)
+MARKDOWN_IMAGE_URL_PATTERN = re.compile(r'!\[((?:(?!!\[).)*?)\]\(([^()\n]+)\)', re.IGNORECASE)
 
 # Extension-based MIME fallback, only used when ENABLE_IMAGE_CONTENT_TYPE_EXTENSION_FALLBACK is True.
 _IMAGE_MIME_FALLBACK = {

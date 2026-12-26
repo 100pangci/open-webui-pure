@@ -4,7 +4,7 @@
 	import { formatFileSize, getLineCount, safeLinkUrl } from '$lib/utils';
 	import { WEBUI_API_BASE_URL } from '$lib/constants';
 	import { settings } from '$lib/stores';
-	import { getFileById } from '$lib/apis/files';
+	import { getFileById, getFileContentById } from '$lib/apis/files';
 
 	import CodeBlock from '$lib/components/chat/Messages/CodeBlock.svelte';
 	import Markdown from '$lib/components/chat/Messages/Markdown.svelte';
@@ -29,6 +29,7 @@
 
 	let isImage = false;
 	let selectedTab = '';
+	let fileContent = '';
 
 	let panzoomRef: PanzoomContainer;
 	const resetImageView = () => {
@@ -87,6 +88,12 @@
 
 			if (file) {
 				item.file = file || {};
+			}
+
+			if ((isMarkdown || isCode) && !item?.file?.data?.content) {
+				fileContent = await getFileContentById(item.id)
+					.then((data) => new TextDecoder().decode(data))
+					.catch(() => '');
 			}
 
 			loading = false;
@@ -166,9 +173,13 @@
 			{#if !loading}
 				{#if isCode || isMarkdown}
 					<div
+						role="tablist"
+						aria-label={item?.name}
 						class="flex mb-2.5 scrollbar-none overflow-x-auto w-full border-b border-gray-50 dark:border-gray-850/30 text-center text-sm font-normal bg-transparent dark:text-gray-200"
 					>
 						<button
+							role="tab"
+							aria-selected={selectedTab === ''}
 							class="min-w-fit py-1.5 px-4 border-b {selectedTab === ''
 								? ' '
 								: ' border-transparent text-gray-300 dark:text-gray-600 hover:text-gray-700 dark:hover:text-white'} transition"
@@ -179,6 +190,8 @@
 						>
 
 						<button
+							role="tab"
+							aria-selected={selectedTab === 'preview'}
 							class="min-w-fit py-1.5 px-4 border-b {selectedTab === 'preview'
 								? ' '
 								: ' border-transparent text-gray-300 dark:text-gray-600 hover:text-gray-700 dark:hover:text-white'} transition"
@@ -284,7 +297,7 @@
 					{#if isCode}
 						<div class="max-h-[60vh] overflow-scroll scrollbar-hidden text-sm relative">
 							<CodeBlock
-								code={item.file.data.content}
+								code={item.file.data?.content || fileContent}
 								lang={item.name.split('.').pop()}
 								token={null}
 								edit={false}
@@ -296,7 +309,7 @@
 						<div
 							class="max-h-[60vh] overflow-scroll scrollbar-hidden text-sm prose dark:prose-invert max-w-full"
 						>
-							<Markdown content={item.file.data.content} id="markdown-viewer" />
+							<Markdown content={item.file.data?.content || fileContent} id="markdown-viewer" />
 						</div>
 					{:else}
 						<div class="max-h-96 overflow-scroll scrollbar-hidden text-xs whitespace-pre-wrap">

@@ -185,6 +185,16 @@ async def create_folder(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail=ERROR_MESSAGES.ACCESS_PROHIBITED,
                 )
+            if user.role != 'admin' and (form_data.data or {}).get('share_mode') is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=ERROR_MESSAGES.ACCESS_PROHIBITED,
+                )
+            if user.role != 'admin' and (form_data.data or {}).get('share_mode') is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=ERROR_MESSAGES.ACCESS_PROHIBITED,
+                )
             if form_data.data and 'files' in form_data.data:
                 owner = await Users.get_user_by_id(parent.user_id, db=db)
                 if not owner:

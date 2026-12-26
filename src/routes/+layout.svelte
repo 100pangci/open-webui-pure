@@ -153,7 +153,8 @@
 			reconnectionDelayMax: 5000,
 			randomizationFactor: 0.5,
 			path: '/ws/socket.io',
-			transports: enableWebsocket ? ['websocket'] : ['polling', 'websocket'],
+			transports: enableWebsocket ? ['websocket', 'polling'] : ['polling', 'websocket'],
+			tryAllTransports: enableWebsocket,
 			auth: (cb) => cb({ token: localStorage.token })
 		});
 		await socket.set(_socket);
@@ -161,6 +162,18 @@
 		_socket.on('connect_error', (err) => {
 			console.log('connect_error', err);
 		});
+
+		if (enableWebsocket) {
+			// A stalled WebSocket upgrade times out without trying the next transport
+			_socket.on('connect_error', (err) => {
+				if (err.message === 'timeout') _socket.io.opts.transports.reverse();
+			});
+
+			// Polling needs sticky sessions, so every new connection tries WebSocket first
+			_socket.io.on('close', () => {
+				_socket.io.opts.transports = ['websocket', 'polling'];
+			});
+		}
 
 		let hasConnectedOnce = false;
 

@@ -174,13 +174,22 @@ async def compact_chat_branch(request, user, chat: Any, model_id: str, models: d
     if not messages_map:
         messages_map = history.get('messages') or {}
 
-    # A summary saved on an empty reply would be excluded with that reply on the next request.
-    while current_id and is_empty_reply(messages_map.get(current_id) or {}):
-        current_id = messages_map[current_id].get('parentId')
-    if not current_id:
+    visited_message_ids = set()
+    # A summary on a skipped message would be left out of the next request along with it.
+    while (
+        current_id
+        and current_id not in visited_message_ids
+        and (current_message := messages_map.get(current_id))
+        and (not current_message.get('role') or is_empty_reply(current_message))
+    ):
+        visited_message_ids.add(current_id)
+        current_id = current_message.get('parentId')
+    if not current_id or current_id in visited_message_ids:
         return {'ok': True, 'compacted': False, 'reason': 'empty'}
 
-    history, previous_summary = _apply_latest_summary_checkpoint(get_message_list(messages_map, current_id))
+    history, previous_summary = _apply_latest_summary_checkpoint(
+        [message for message in get_message_list(messages_map, current_id) if message.get('role')]
+    )
     compacted_messages = history[:-1]
     recent_messages = history[-1:]
     if not compacted_messages:
@@ -280,7 +289,11 @@ async def get_chat_context_usage(chat: Any, model_id: str | None = None) -> dict
 
     # A chat created for an upload has no messages yet; its threshold is still needed.
     messages_map = await Chats.get_messages_map_by_chat_id(chat.id)
-    messages = get_message_list(messages_map or history.get('messages') or {}, current_id)
+    messages = [
+        message
+        for message in get_message_list(messages_map or history.get('messages') or {}, current_id)
+        if message.get('role')
+    ]
 
     params = ((chat.chat or {}).get('params') or {}).copy()
     if model_id:
@@ -384,13 +397,13 @@ async def _generate_summary(
         raise ValueError('No available model for context compaction')
 
     summary_prompt_template = summary_prompt_template.strip() or DEFAULT_CONTEXT_COMPACTION_PROMPT
+    summary_prompt_template = await prompt_template(summary_prompt_template, user)
     all_messages = [*compacted_messages, *recent_messages]
     prompt = replace_prompt_variable(summary_prompt_template, get_last_user_message(all_messages) or '')
     prompt = replace_messages_variable(prompt, all_messages)
     prompt = replace_messages_variable(prompt, compacted_messages, 'COMPACTED_MESSAGES')
     prompt = replace_messages_variable(prompt, recent_messages, 'RECENT_MESSAGES')
     prompt = prompt_variables_template(prompt, {'{{PREVIOUS_SUMMARY}}': previous_summary or ''})
-    prompt = await prompt_template(prompt, user)
 
     task_model_params = task_config.get('task.model.params') or {}
     if not isinstance(task_model_params, dict):

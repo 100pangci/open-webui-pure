@@ -238,12 +238,15 @@ class SPAStaticFiles(StaticFiles):
         self, full_path: str, stat_result: os.stat_result, scope: dict, status_code: int = 200
     ) -> Response:
         response = super().file_response(full_path, stat_result, scope, status_code)
+        normalized_path = str(full_path).replace(os.sep, '/')
         if full_path.endswith('.html'):
             # Stale cached HTML references chunks from an older build
             response.headers['Cache-Control'] = 'no-cache'
-        elif '/_app/immutable/' in str(full_path).replace(os.sep, '/'):
+        elif '/_app/immutable/' in normalized_path:
             # Content-hashed build output never changes under the same name
             response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+        elif '/assets/fonts/' in normalized_path:
+            response.headers['Cache-Control'] = 'public, max-age=604800'
         return response
 
 
@@ -302,6 +305,17 @@ async def lifespan(app: FastAPI):
 
     await seed_registered_defaults()
     await publish_event(app, EVENTS.SYSTEM_STARTUP_STARTED, source='system')
+
+    if WEBUI_AUTH:
+        from open_webui.models.auths import Auths
+        from open_webui.utils.auth import verify_password
+
+        built_in = await Auths.authenticate_user('admin@localhost', lambda pw: verify_password('admin', pw))
+        if built_in and built_in.role == 'admin':
+            raise ValueError(
+                'WEBUI_AUTH is on, but the single-user account still has its built-in password. '
+                'Start with WEBUI_AUTH=False, set a new password in Settings > Account and turn WEBUI_AUTH on again.'
+            )
 
     license_task = None
     if LICENSE_KEY:
@@ -513,7 +527,7 @@ app.add_middleware(AppHTTPMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ALLOW_ORIGIN,
-    allow_credentials=True,
+    allow_credentials=CORS_ALLOW_ORIGIN != ['*'],
     allow_methods=['*'],
     allow_headers=['*'],
 )
@@ -740,6 +754,13 @@ async def chat_completion(
             chat_variables = existing_chat.variables if existing_chat else {}
 
         chat_variables = normalize_chat_variables(chat_variables)
+
+        # Fail before the chat and its placeholders are written.
+        if not BYPASS_MODEL_ACCESS_CONTROL and (user.role != 'admin' or not BYPASS_ADMIN_ACCESS_CONTROL):
+            target_model_ids = {entry['model_id'] for entry in message_ids} - {model_id}
+            for target_model_id in target_model_ids:
+                if target_model := request.app.state.MODELS.get(target_model_id):
+                    await check_model_access(user, target_model)
 
         metadata = {
             'user_id': user.id,
@@ -1969,6 +1990,10 @@ mimetypes.add_type('text/javascript', '.mjs')
 mimetypes.add_type('application/wasm', '.wasm')
 # Python before 3.13 only knows .webp from /etc/mime.types, which the Docker image does not ship
 mimetypes.add_type('image/webp', '.webp')
+mimetypes.add_type('font/ttf', '.ttf')
+mimetypes.add_type('font/otf', '.otf')
+mimetypes.add_type('font/woff', '.woff')
+mimetypes.add_type('font/woff2', '.woff2')
 
 # Serve build-time static assets (CSS, JS, images, favicon, etc.)
 app.mount('/static', StaticFiles(directory=STATIC_DIR), name='static')

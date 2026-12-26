@@ -210,6 +210,7 @@
 												placement="top"
 											>
 												<button
+													aria-current={selected === emojiItem.shortCodes[0] ? 'true' : undefined}
 													class="p-1 rounded-lg cursor-pointer hover:bg-gray-200 dark:hover:bg-gray-700 transition {selected ===
 													emojiItem.shortCodes[0]
 														? 'bg-gray-200 dark:bg-gray-700'

@@ -25,7 +25,7 @@ UVICORN_WORKERS="${UVICORN_WORKERS:-1}"
 if [[ "$#" -gt 0 ]]; then
   ARGS=("$@")
 else
-  ARGS=(--workers "$UVICORN_WORKERS" --ws-per-message-deflate "${UVICORN_WS_PER_MESSAGE_DEFLATE:-true}")
+  ARGS=(--workers "$UVICORN_WORKERS")
 fi
 
 exec env WEBUI_SECRET_KEY="${WEBUI_SECRET_KEY:-}" \
@@ -33,4 +33,5 @@ exec env WEBUI_SECRET_KEY="${WEBUI_SECRET_KEY:-}" \
   --host "$HOST" \
   --port "$PORT" \
   --forwarded-allow-ips "${FORWARDED_ALLOW_IPS:-*}" \
+  --ws-per-message-deflate "${UVICORN_WS_PER_MESSAGE_DEFLATE:-false}" \
   "${ARGS[@]}"

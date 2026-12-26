@@ -36,13 +36,13 @@
 
 	export let saveHandler: () => void | Promise<void>;
 
-	let profileImageUrl = '';
-	let name = '';
-	let bio = '';
+	let profileImageUrl = $user?.profile_image_url ?? '';
+	let name = $user?.name ?? '';
+	let bio = $user?.bio ?? '';
 
-	let _gender = '';
-	let gender = '';
-	let dateOfBirth = '';
+	let gender = $user?.gender ?? '';
+	let _gender = ['', 'male', 'female'].includes(gender) ? gender : 'custom';
+	let dateOfBirth = $user?.date_of_birth ?? '';
 
 	let showAPIKeys = false;
 
@@ -205,20 +205,26 @@
 	};
 
 	onMount(async () => {
+		// Fields edited while the account reloads keep the edit.
+		const saved = { name, profileImageUrl, bio, gender, _gender, dateOfBirth };
 		const user = await getSessionUser(localStorage.token).catch((error) => {
 			toast.error(`${error}`);
 			return null;
 		});
 
 		if (user) {
-			name = user?.name ?? '';
-			profileImageUrl = user?.profile_image_url ?? '';
-			bio = user?.bio ?? '';
+			if (name === saved.name) name = user?.name ?? '';
+			if (profileImageUrl === saved.profileImageUrl) {
+				profileImageUrl = user?.profile_image_url ?? '';
+			}
+			if (bio === saved.bio) bio = user?.bio ?? '';
 
-			gender = user?.gender ?? '';
-			_gender = ['', 'male', 'female'].includes(gender) ? gender : 'custom';
+			if (gender === saved.gender && _gender === saved._gender) {
+				gender = user?.gender ?? '';
+				_gender = ['', 'male', 'female'].includes(gender) ? gender : 'custom';
+			}
 
-			dateOfBirth = user?.date_of_birth ?? '';
+			if (dateOfBirth === saved.dateOfBirth) dateOfBirth = user?.date_of_birth ?? '';
 		}
 
 		const userVariables = await getUserVariables(localStorage.token).catch((error) => {

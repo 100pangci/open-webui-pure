@@ -87,6 +87,12 @@ logging.basicConfig(stream=sys.stdout, level=GLOBAL_LOG_LEVEL)
 log = logging.getLogger(__name__)
 
 
+def get_parsed_and_base_url(server_url) -> tuple[urllib.parse.ParseResult, str]:
+    parsed = urllib.parse.urlparse(server_url)
+    base_url = f'{parsed.scheme}://{parsed.netloc}'
+    return parsed, base_url
+
+
 async def get_system_oauth_token(request, user):
     """Get the system OAuth token for a user.
 
@@ -539,7 +545,10 @@ class OAuthManager:
                 'refresh_token': token_data['refresh_token'],
                 'client_id': client.client_id,
             }
-            refresh_headers = {'Content-Type': 'application/x-www-form-urlencoded'}
+            refresh_headers = {
+                'Content-Type': 'application/x-www-form-urlencoded',
+                'Accept': 'application/json',
+            }
             if hasattr(client, 'client_secret') and client.client_secret:
                 if client.client_kwargs.get('token_endpoint_auth_method') == 'client_secret_basic':
                     refresh_headers['Authorization'] = aiohttp.encode_basic_auth(
@@ -568,6 +577,14 @@ class OAuthManager:
                 ) as r:
                     if r.status == 200:
                         new_token_data = await r.json()
+                        if not new_token_data.get('access_token'):
+                            error_desc = (
+                                new_token_data.get('error_description')
+                                or new_token_data.get('error')
+                                or 'Unknown error'
+                            )
+                            log.error('Token refresh failed for provider %s: %s', provider, error_desc)
+                            return None
 
                         # Merge with existing token data (preserve refresh_token if not provided)
                         if 'refresh_token' not in new_token_data:
@@ -862,6 +879,16 @@ class OAuthManager:
                     db=db,
                 )
 
+    def _get_picture_access_token(self, provider: str, picture_url: str, token: dict) -> str | None:
+        """Return the access token if the provider itself serves the picture."""
+        access_token = token.get('access_token')
+        if not access_token or picture_url == OAUTH_PROVIDERS[provider].get('picture_url'):
+            return access_token
+
+        userinfo_endpoint = self.get_client(provider).server_metadata.get('userinfo_endpoint')
+        _, base_url = get_parsed_and_base_url(userinfo_endpoint)
+        return access_token if str(picture_url).startswith(f'{base_url}/') else None
+
     async def _process_picture_url(self, picture_url: str, access_token: str = None) -> str | None:
         """Process a picture URL and return a base64 encoded data URL.
 
@@ -1131,7 +1158,7 @@ class OAuthManager:
                             OAUTH_PROVIDERS[provider].get('picture_url', ''),
                         )
                         processed_picture_url = await self._process_picture_url(
-                            new_picture_url, token.get('access_token')
+                            new_picture_url, self._get_picture_access_token(provider, new_picture_url, token)
                         )
                         if processed_picture_url and processed_picture_url != user.profile_image_url:
                             updated_user = await Users.update_user_profile_image_url_by_id(
@@ -1166,7 +1193,10 @@ class OAuthManager:
                             OAUTH_PROVIDERS[provider].get('picture_url', ''),
                         )
                         picture_url = (
-                            await self._process_picture_url(picture_url, token.get('access_token')) or '/user.png'
+                            await self._process_picture_url(
+                                picture_url, self._get_picture_access_token(provider, picture_url, token)
+                            )
+                            or '/user.png'
                         )
                     else:
                         picture_url = '/user.png'
@@ -1277,7 +1307,7 @@ class OAuthManager:
                 value=token.get('id_token'),
                 httponly=True,
                 samesite=WEBUI_AUTH_COOKIE_SAME_SITE,
-                secure=WEBUI_AUTH_COOKIE_SECURE,
+                secure=WEBUI_AUTH_COOKIE_SECURE or request.url.scheme == 'https',
                 **({'max_age': cookie_max_age} if cookie_max_age is not None else {}),
             )
 
@@ -1316,7 +1346,7 @@ class OAuthManager:
                     value=session.id,
                     httponly=True,
                     samesite=WEBUI_AUTH_COOKIE_SAME_SITE,
-                    secure=WEBUI_AUTH_COOKIE_SECURE,
+                    secure=WEBUI_AUTH_COOKIE_SECURE or request.url.scheme == 'https',
                     **({'max_age': cookie_max_age} if cookie_max_age is not None else {}),
                 )
 

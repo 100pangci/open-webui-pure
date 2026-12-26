@@ -76,7 +76,7 @@
 							title={getDetailTitle(detailToken)}
 							open={$settings?.expandDetails ?? false}
 							attributes={getDetailAttributes(detailToken)}
-							messageDone={done}
+							messageDone={done || getDetailAttributes(detailToken)?.done === 'true'}
 							className="w-full"
 							buttonClassName={detailButtonClassName}
 						>
@@ -85,7 +85,7 @@
 									<Markdown
 										id={`${id}-${displayItem.id}-${detailIndex}-detail`}
 										content={detailToken.text}
-										{done}
+										done={done || getDetailAttributes(detailToken)?.done === 'true'}
 										{save}
 										{preview}
 										{compactPreview}
@@ -115,7 +115,7 @@
 				title={getDetailTitle(detailToken)}
 				open={$settings?.expandDetails ?? false}
 				attributes={getDetailAttributes(detailToken)}
-				messageDone={done}
+				messageDone={done || getDetailAttributes(detailToken)?.done === 'true'}
 				className="w-full space-y-2"
 				buttonClassName={detailButtonClassName}
 			>
@@ -124,7 +124,7 @@
 						<Markdown
 							id={`${id}-${displayItem.id}-detail`}
 							content={detailToken.text}
-							{done}
+							done={done || getDetailAttributes(detailToken)?.done === 'true'}
 							{save}
 							{preview}
 							{compactPreview}
