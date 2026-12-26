@@ -611,7 +611,7 @@ async def get_file_content_by_id(
     attachment: bool = Query(False),
     db: AsyncSession = Depends(get_async_session),
 ):
-    file = await Files.get_file_by_id(id, db=db)
+    file = await Files.get_file_by_id(id, content=False, db=db)
 
     if not file:
         raise HTTPException(
@@ -671,7 +671,7 @@ async def get_file_content_by_id(
 async def get_html_file_content_by_id(
     id: str, user=Depends(get_verified_user), db: AsyncSession = Depends(get_async_session)
 ):
-    file = await Files.get_file_by_id(id, db=db)
+    file = await Files.get_file_by_id(id, content=False, db=db)
 
     if not file:
         raise HTTPException(
@@ -742,7 +742,7 @@ async def get_file_content_by_id(
 
             # Check if the file already exists in the cache
             if file_path.is_file():
-                return FileResponse(file_path, headers=headers)
+                return FileResponse(file_path, headers=headers, media_type=file.meta.get('content_type') or None)
             else:
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND,

@@ -36,7 +36,11 @@ from open_webui.models.users import UserModel
 from open_webui.socket.utils import RedisDict
 from open_webui.utils.access_control import check_model_access, has_connection_access, has_permission
 from open_webui.utils.auth import get_admin_user, get_verified_user
-from open_webui.utils.headers import get_custom_headers, include_user_info_headers
+from open_webui.utils.headers import (
+    STRIPPED_HOST_HEADERS,
+    get_custom_headers,
+    include_user_info_headers,
+)
 from open_webui.utils.json_codec import JSONCodec
 from open_webui.utils.misc import convert_logit_bias_input_to_json
 from open_webui.utils.model_ids import strip_provider_model_prefix
@@ -44,6 +48,8 @@ from open_webui.utils.oauth import get_system_oauth_token
 from open_webui.utils.payload import (
     apply_model_params_to_body_openai,
     apply_system_prompt_to_body,
+    normalize_payload_keys,
+    strip_cache_control,
 )
 from open_webui.utils.response import convert_responses_usage_to_chat_completions, get_responses_finish_reason
 from open_webui.utils.session_pool import (
@@ -71,7 +77,9 @@ log = logging.getLogger(__name__)
 # clients to attempt decompression of an already-decoded payload, resulting
 # in ZlibError.  See https://github.com/aio-libs/aiohttp/issues/4462.
 # Also drop server and date: uvicorn adds its own and forwarding both duplicates them.
-_STRIP_PROXY_HEADERS = frozenset({'content-encoding', 'content-length', 'transfer-encoding', 'server', 'date'})
+_STRIP_PROXY_HEADERS = frozenset(
+    {'content-encoding', 'content-length', 'transfer-encoding', 'server', 'date', *STRIPPED_HOST_HEADERS}
+)
 _MODEL_LIST_TIMEOUT = aiohttp.ClientTimeout(total=AIOHTTP_CLIENT_TIMEOUT_MODEL_LIST)
 _UNSUPPORTED_OPENAI_MODEL_KEYWORDS = ('babbage', 'dall-e', 'davinci', 'embedding', 'tts', 'whisper')
 BASE_MODELS_CACHE_KEY = f'{REDIS_KEY_PREFIX}:models:base'
@@ -539,7 +547,6 @@ async def get_all_models_responses(request: Request, user: UserModel) -> list:
                                 'id': model_id,
                                 'name': model_id,
                                 'owned_by': 'openai',
-                                'openai': {'id': model_id},
                                 'urlIdx': idx,
                             }
                             for model_id in model_ids
@@ -667,7 +674,6 @@ async def get_all_models(request: Request, user: UserModel) -> dict[str, list]:
                             **model,
                             'name': model.get('name', model_id),
                             'owned_by': 'openai',
-                            'openai': model,
                             'connection_type': model.get('connection_type', 'external'),
                             'provider': provider,
                             'urlIdx': idx,
@@ -766,7 +772,7 @@ async def get_models(request: Request, url_idx: int | None = None, user=Depends(
                 raise HTTPException(status_code=500, detail=error_detail)
 
     if user.role == 'user' and not BYPASS_MODEL_ACCESS_CONTROL:
-        models['data'] = await get_filtered_models(models, user)
+        models = {**models, 'data': await get_filtered_models(models, user)}
 
     return models
 
@@ -1134,8 +1140,9 @@ def convert_to_responses_payload(payload: dict) -> dict:
         elif isinstance(content, list):
             content_parts = []
             for part in content:
+                cache_control = {'cache_control': part['cache_control']} if part.get('cache_control') else {}
                 if part.get('type') == 'text':
-                    content_parts.append({'type': text_type, 'text': part.get('text', '')})
+                    content_parts.append({'type': text_type, 'text': part.get('text', ''), **cache_control})
                 elif part.get('type') == 'image_url':
                     url_data = part.get('image_url', {})
                     if isinstance(url_data, dict):
@@ -1144,7 +1151,7 @@ def convert_to_responses_payload(payload: dict) -> dict:
                     else:
                         url = url_data if isinstance(url_data, str) else ''
                         detail = 'auto'
-                    content_parts.append({'type': 'input_image', 'image_url': url, 'detail': detail})
+                    content_parts.append({'type': 'input_image', 'image_url': url, 'detail': detail, **cache_control})
                 elif part.get('type') == 'file':
                     # OpenAI-compatible proxy path only. Open WebUI attachments are handled
                     # separately via metadata.files/RAG and must not be converted here.
@@ -1152,11 +1159,14 @@ def convert_to_responses_payload(payload: dict) -> dict:
                     if isinstance(file, dict):
                         file_part = {k: file[k] for k in ('file_id', 'file_data', 'filename') if k in file}
                         if 'file_id' in file_part or 'file_data' in file_part:
-                            content_parts.append({'type': 'input_file', **file_part})
+                            content_parts.append({'type': 'input_file', **file_part, **cache_control})
         else:
             content_parts = [{'type': text_type, 'text': str(content)}]
 
-        input_items.append({'type': 'message', 'role': role, 'content': content_parts})
+        item = {'type': 'message', 'role': role, 'content': content_parts}
+        if msg.get('cache_control'):
+            item['cache_control'] = msg['cache_control']
+        input_items.append(item)
 
     responses_payload = {**payload, 'input': input_items}
 
@@ -1191,6 +1201,8 @@ def convert_to_responses_payload(payload: dict) -> dict:
             if isinstance(tool, dict) and 'function' in tool:
                 func = tool['function']
                 converted_tool = {'type': tool.get('type', 'function')}
+                if tool.get('cache_control'):
+                    converted_tool['cache_control'] = tool['cache_control']
                 if isinstance(func, dict):
                     converted_tool['name'] = func.get('name', '')
                     if 'description' in func:
@@ -1232,6 +1244,7 @@ def convert_responses_result(response: dict) -> dict:
         'object': 'chat.completion',
         'created': response.get('created_at') or int(time.time()),
         'model': response.get('model', ''),
+        **({'error': response['error']} if response.get('error') else {}),
         'choices': [
             {
                 'index': 0,
@@ -1342,8 +1355,13 @@ async def generate_chat_completion(
     headers, cookies = await get_headers_and_cookies(request, url, key, api_config, metadata, user=user)
 
     is_responses = api_config.get('api_type') == 'responses'
+    is_azure = api_config.get('azure') or api_config.get('provider') == 'azure'
 
-    if api_config.get('azure') or api_config.get('provider') == 'azure':
+    # OpenAI caches prompts on its own and rejects prompt-cache markers
+    if is_azure or 'api.openai.com' in url:
+        strip_cache_control(payload)
+
+    if is_azure:
         # Only set api-key header if not using Azure Entra ID authentication
         auth_type = api_config.get('auth_type', 'bearer')
         if auth_type not in ('azure_ad', 'microsoft_entra_id'):
@@ -1397,7 +1415,7 @@ async def generate_chat_completion(
     if not is_streaming_request:
         payload.pop('stream_options', None)
 
-    payload = JSONCodec.dumps(payload)
+    payload = JSONCodec.dumps(normalize_payload_keys(payload))
 
     r = None
     streaming = False
@@ -1530,7 +1548,7 @@ async def embeddings(request: Request, form_data: dict, user):
 
     form_data['model'] = strip_provider_model_prefix(form_data['model'], api_config.get('prefix_id'))
     # Prepare payload/body
-    body = JSONCodec.dumps(form_data)
+    body = JSONCodec.dumps(normalize_payload_keys(form_data))
 
     r = None
     streaming = False
@@ -1660,7 +1678,7 @@ async def responses(
     url, key, api_config = await get_openai_connection(idx)
 
     payload['model'] = strip_provider_model_prefix(payload['model'], api_config.get('prefix_id'))
-    body = JSONCodec.dumps(payload)
+    body = JSONCodec.dumps(normalize_payload_keys(payload))
 
     r = None
     streaming = False

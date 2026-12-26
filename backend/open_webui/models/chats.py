@@ -15,7 +15,12 @@ from open_webui.models.access_grants import AccessGrants
 from open_webui.models.chat_messages import ChatMessage, ChatMessages
 from open_webui.models.folders import Folders
 from open_webui.models.tags import Tag, TagModel, Tags
-from open_webui.utils.misc import get_output_text, sanitize_data_for_db, sanitize_text_for_db
+from open_webui.utils.misc import (
+    get_output_text,
+    limit_search_terms,
+    sanitize_data_for_db,
+    sanitize_text_for_db,
+)
 from pydantic import BaseModel, ConfigDict, field_validator
 from sqlalchemy import (
     JSON,
@@ -36,6 +41,7 @@ from sqlalchemy import (
     text,
     update,
 )
+from sqlalchemy.engine import Row
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 from sqlalchemy.sql import case, exists
@@ -52,7 +58,7 @@ def chat_search_content_query(text: str) -> str:
 
 
 def chat_search_terms(text: str) -> list[str]:
-    return list(dict.fromkeys(re.findall(r'[a-z0-9]+', text.lower())))[:12]
+    return limit_search_terms(re.findall(r'[a-z0-9]+', text.lower()))
 
 
 def chat_search_message_content_match_sql(dialect_name: str, key: str) -> str:
@@ -62,12 +68,12 @@ def chat_search_message_content_match_sql(dialect_name: str, key: str) -> str:
             EXISTS (
                 SELECT 1
                 FROM json_each(Chat.chat, '$.history.messages') AS history_message
-                WHERE LOWER(history_message.value->>'content') LIKE '%' || :{key} || '%'
+                WHERE LOWER(history_message.value->>'content') LIKE '%' || :{key} || '%' ESCAPE '\\'
             )
             OR EXISTS (
                 SELECT 1
                 FROM json_each(Chat.chat, '$.messages') AS legacy_message
-                WHERE LOWER(legacy_message.value->>'content') LIKE '%' || :{key} || '%'
+                WHERE LOWER(legacy_message.value->>'content') LIKE '%' || :{key} || '%' ESCAPE '\\'
             )
         )
         """
@@ -81,19 +87,19 @@ def chat_search_message_content_match_sql(dialect_name: str, key: str) -> str:
                 WHERE message.chat_id = Chat.id
                 AND message.user_id = Chat.user_id
                 AND json_typeof(message.content) = 'string'
-                AND LOWER(message.content #>> '{{}}') LIKE '%' || :{key} || '%'
+                AND LOWER(message.content #>> '{{}}') LIKE '%' || :{key} || '%' ESCAPE '\\'
             )
             OR EXISTS (
                 SELECT 1
                 FROM json_each(Chat.chat#>'{{history,messages}}') AS history_message
                 WHERE json_typeof(history_message.value->'content') = 'string'
-                AND LOWER(history_message.value->>'content') LIKE '%' || :{key} || '%'
+                AND LOWER(history_message.value->>'content') LIKE '%' || :{key} || '%' ESCAPE '\\'
             )
             OR EXISTS (
                 SELECT 1
                 FROM json_array_elements(Chat.chat->'messages') AS legacy_message
                 WHERE json_typeof(legacy_message->'content') = 'string'
-                AND LOWER(legacy_message->>'content') LIKE '%' || :{key} || '%'
+                AND LOWER(legacy_message->>'content') LIKE '%' || :{key} || '%' ESCAPE '\\'
             )
         )
         """
@@ -623,6 +629,11 @@ class ChatTable:
     async def get_chat_ids_by_user_id(self, user_id: str, db: AsyncSession | None = None) -> list[str]:
         async with get_async_db_context(db) as session:
             result = await session.execute(select(Chat.id).filter_by(user_id=user_id))
+            return list(result.scalars().all())
+
+    async def get_shared_chat_ids_by_user_id(self, user_id: str, db: AsyncSession | None = None) -> list[str]:
+        async with get_async_db_context(db) as session:
+            result = await session.execute(select(Chat.id).filter_by(user_id=user_id).filter(Chat.share_id.isnot(None)))
             return list(result.scalars().all())
 
     async def get_chat_ids_by_user_id_and_folder_id(
@@ -1521,7 +1532,7 @@ class ChatTable:
             if filter:
                 query_key = filter.get('query')
                 if query_key:
-                    stmt = stmt.filter(Chat.title.ilike(f'%{query_key}%'))
+                    stmt = stmt.filter(Chat.title.icontains(query_key, autoescape=True))
 
                 order_by = filter.get('order_by')
                 direction = filter.get('direction')
@@ -1602,7 +1613,7 @@ class ChatTable:
             if filter:
                 query_key = filter.get('query')
                 if query_key:
-                    stmt = stmt.filter(Chat.title.ilike(f'%{query_key}%'))
+                    stmt = stmt.filter(Chat.title.icontains(query_key, autoescape=True))
 
                 order_by = filter.get('order_by')
                 direction = filter.get('direction')
@@ -1954,6 +1965,13 @@ class ChatTable:
         except Exception:
             return None
 
+    async def get_chat_pinned_by_id_and_user_id(
+        self, id: str, user_id: str, db: AsyncSession | None = None
+    ) -> Row | None:
+        async with get_async_db_context(db) as session:
+            result = await session.execute(select(Chat.pinned).filter_by(id=id, user_id=user_id))
+            return result.first()
+
     async def count_unread_by_folder_ids(
         self,
         user_id: str,
@@ -2127,7 +2145,7 @@ class ChatTable:
         """
         Filters chats based on a search query using Python, allowing pagination using skip and limit.
         """
-        search_text = sanitize_text_for_db(search_text).lower().strip()
+        search_text = sanitize_text_for_db(search_text[:500]).lower().strip()
 
         if not search_text:
             return await self.get_chat_list_by_user_id(
@@ -2198,29 +2216,31 @@ class ChatTable:
             search_params = {}
             exact_match_clause = None
             if phrase_query:
+                escaped_phrase = phrase_query.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
                 exact_match_clause = or_(
-                    Chat.title.ilike(bindparam('phrase_title_key')),
+                    Chat.title.ilike(bindparam('phrase_title_key'), escape='\\'),
                     text(chat_search_message_content_match_sql(dialect_name, 'phrase_content_key')),
                 )
                 search_params.update(
                     {
-                        'phrase_title_key': f'%{phrase_query}%',
-                        'phrase_content_key': phrase_query,
+                        'phrase_title_key': f'%{escaped_phrase}%',
+                        'phrase_content_key': escaped_phrase,
                     }
                 )
 
                 term_clauses = []
                 for term_idx, term in enumerate(search_terms):
+                    escaped_term = term.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
                     title_key = f'term_title_key_{term_idx}'
                     content_key = f'term_content_key_{term_idx}'
                     term_clauses.append(
                         or_(
-                            Chat.title.ilike(bindparam(title_key)),
+                            Chat.title.ilike(bindparam(title_key), escape='\\'),
                             text(chat_search_message_content_match_sql(dialect_name, content_key)),
                         )
                     )
-                    search_params[title_key] = f'%{term}%'
-                    search_params[content_key] = term
+                    search_params[title_key] = f'%{escaped_term}%'
+                    search_params[content_key] = escaped_term
 
                 if term_clauses:
                     stmt = stmt.filter(or_(exact_match_clause, and_(*term_clauses)))
@@ -2249,7 +2269,7 @@ class ChatTable:
                                         WHERE tag.value = :tag_id_{tag_idx}
                                     )
                                     """).params(**{f'tag_id_{tag_idx}': tag_id})
-                                for tag_idx, tag_id in enumerate(tag_ids)
+                                for tag_idx, tag_id in enumerate(limit_search_terms(tag_ids))
                             ]
                         )
                     )
@@ -2281,7 +2301,7 @@ class ChatTable:
                                         WHERE tag = :tag_id_{tag_idx}
                                     )
                                     """).params(**{f'tag_id_{tag_idx}': tag_id})
-                                for tag_idx, tag_id in enumerate(tag_ids)
+                                for tag_idx, tag_id in enumerate(limit_search_terms(tag_ids))
                             ]
                         )
                     )

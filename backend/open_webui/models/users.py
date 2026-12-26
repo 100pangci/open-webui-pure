@@ -272,6 +272,11 @@ class UserUpdateForm(BaseModel):
     profile_image_url: str | None = None
     password: str | None = None
 
+    @field_validator('email')
+    @classmethod
+    def strip_email(cls, value: str | None) -> str | None:
+        return value.strip() if value is not None else None
+
     @field_validator('profile_image_url', mode='before')
     @classmethod
     def check_profile_image_url(cls, v: str | None) -> str | None:
@@ -401,8 +406,8 @@ class UsersTable:
                 if query_key:
                     stmt = stmt.filter(
                         or_(
-                            User.name.ilike(f'%{query_key}%'),
-                            User.email.ilike(f'%{query_key}%'),
+                            User.name.icontains(query_key, autoescape=True),
+                            User.email.icontains(query_key, autoescape=True),
                         )
                     )
 

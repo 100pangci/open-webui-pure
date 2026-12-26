@@ -261,39 +261,38 @@ def replace_messages_variable(
 # Let the context given here not distort the question,
 # but illuminate it, so that the answer serves the one who asked.
 async def title_generation_template(template: str, messages: list[dict], user: Optional[Any] = None) -> str:
+    template = await prompt_template(template, user)
     prompt = get_last_user_message(messages)
     template = replace_prompt_variable(template, prompt)
     template = replace_messages_variable(template, messages)
-
-    template = await prompt_template(template, user)
 
     return template
 
 
 async def follow_up_generation_template(template: str, messages: list[dict], user: Optional[Any] = None) -> str:
+    template = await prompt_template(template, user)
     prompt = get_last_user_message(messages)
     template = replace_prompt_variable(template, prompt)
     template = replace_messages_variable(template, messages)
 
-    template = await prompt_template(template, user)
     return template
 
 
 async def tags_generation_template(template: str, messages: list[dict], user: Optional[Any] = None) -> str:
+    template = await prompt_template(template, user)
     prompt = get_last_user_message(messages)
     template = replace_prompt_variable(template, prompt)
     template = replace_messages_variable(template, messages)
 
-    template = await prompt_template(template, user)
     return template
 
 
 async def image_prompt_generation_template(template: str, messages: list[dict], user: Optional[Any] = None) -> str:
+    template = await prompt_template(template, user)
     prompt = get_last_user_message(messages)
     template = replace_prompt_variable(template, prompt)
     template = replace_messages_variable(template, messages)
 
-    template = await prompt_template(template, user)
     return template
 
 
@@ -304,11 +303,11 @@ async def autocomplete_generation_template(
     type: Optional[str] = None,
     user: Optional[Any] = None,
 ) -> str:
+    template = await prompt_template(template, user)
     template = template.replace('{{TYPE}}', type if type else '')
     template = replace_prompt_variable(template, prompt)
     template = replace_messages_variable(template, messages)
 
-    template = await prompt_template(template, user)
     return template
 
 

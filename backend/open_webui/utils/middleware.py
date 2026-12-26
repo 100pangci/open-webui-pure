@@ -145,7 +145,7 @@ async def publish_chat_finished_event(
 
 def _start_tag_pattern(start_tag: str) -> str:
     if start_tag.startswith('<') and start_tag.endswith('>'):
-        return rf'<{re.escape(start_tag[1:-1])}(\s.*?)?>'
+        return rf'<{re.escape(start_tag[1:-1])}(\s[^<>\n]*)?>'
     return re.escape(start_tag)
 
 
@@ -874,7 +874,7 @@ async def load_messages_from_db(chat_id: str, message_id: str) -> Optional[list[
     if not db_messages:
         return None
 
-    db_messages = [msg for msg in db_messages if not is_empty_reply(msg)]
+    db_messages = [msg for msg in db_messages if msg.get('role') and not is_empty_reply(msg)]
 
     replay = []
     for msg in db_messages:
@@ -1068,6 +1068,8 @@ async def background_tasks_handler(ctx):
 
         messages = []
         for message in message_list:
+            if not message.get('role'):
+                continue
             content = message.get('content', '')
             if isinstance(content, list):
                 for item in content:
@@ -1086,7 +1088,6 @@ async def background_tasks_handler(ctx):
             messages.append(
                 {
                     **message,
-                    'role': message.get('role', 'assistant'),  # Safe fallback for missing role
                     'content': content,
                 }
             )
@@ -1276,11 +1277,15 @@ async def non_streaming_chat_response_handler(response, ctx):
 
     if event_emitter:
         try:
+            choices = response_data.get('choices', [])
+            if choices and choices[0].get('finish_reason') == 'error':
+                response_data.setdefault('error', choices[0].get('error') or 'Provider returned an error')
+
             if 'error' in response_data:
                 error = response_data.get('error')
 
                 if isinstance(error, dict):
-                    error = error.get('detail', error)
+                    error = error.get('detail') or error.get('message') or error
                 else:
                     error = str(error)
 
@@ -1492,7 +1497,7 @@ async def streaming_chat_response_handler(response, ctx):
                     attributes = {}
                     if not tag_content:
                         return attributes
-                    matches = re.findall(r'(\w+)\s*=\s*"([^"]+)"', tag_content)
+                    matches = re.findall(r'\b(\w+)\s*=\s*"([^"]+)"', tag_content)
                     for key, value in matches:
                         attributes[key] = value
                     return attributes
@@ -1580,6 +1585,17 @@ async def streaming_chat_response_handler(response, ctx):
                     for start_tag, end_tag in tags:
                         match = re.compile(_start_tag_pattern(start_tag)).search(item_text, search_start)
                         if match:
+                            before_tag = item_text[: match.start()]
+                            # A tag quoted in a code block or inline code is part of the answer
+                            fence = None
+                            for marker, info in re.findall(r'^[ \t>]*(`{3,}|~{3,})(.*)$', before_tag, re.MULTILINE):
+                                if not fence and (marker[0] == '~' or '`' not in info):
+                                    fence = marker
+                                elif fence and marker[0] == fence[0] and len(marker) >= len(fence) and not info.strip():
+                                    fence = None
+                            if fence or before_tag.rsplit('\n', 1)[-1].count('`') % 2:
+                                continue
+
                             clear_scanned_length(item)
                             try:
                                 attr_content = match.group(1) if match.group(1) else ''
@@ -1588,7 +1604,6 @@ async def streaming_chat_response_handler(response, ctx):
 
                             attributes = extract_attributes(attr_content)
 
-                            before_tag = item_text[: match.start()]
                             after_tag = item_text[match.end() :]
 
                             # Keep only text before the tag in the message
@@ -1671,13 +1686,13 @@ async def streaming_chat_response_handler(response, ctx):
 
                         # Strip start and end tags from content
                         start_tag_pattern = _start_tag_pattern(start_tag)
-                        block_content = re.sub(start_tag_pattern, '', block_content)
 
                         end_tag_pattern = rf'{re.escape(end_tag)}'
                         end_tag_regex = re.compile(end_tag_pattern, re.DOTALL)
                         split_content = end_tag_regex.split(block_content, maxsplit=1)
 
-                        block_content = split_content[0].strip() if split_content else ''
+                        # Only the block's own text loses start tags; the reply after it keeps any it quotes
+                        block_content = re.sub(start_tag_pattern, '', split_content[0]).strip() if split_content else ''
                         leftover_content = split_content[1].lstrip() if len(split_content) > 1 else ''
 
                         if block_content:
@@ -2147,6 +2162,9 @@ async def streaming_chat_response_handler(response, ctx):
                                     continue
                                 else:
                                     choices = data.get('choices', [])
+                                    error = data.get('error', {})
+                                    if choices and choices[0].get('finish_reason') == 'error' and not error:
+                                        error = choices[0].get('error') or 'Provider returned an error'
 
                                     # Normalize usage data to standard format
                                     raw_usage = data.get('usage', {}) or {}
@@ -2162,29 +2180,30 @@ async def streaming_chat_response_handler(response, ctx):
                                             }
                                         )
 
-                                    if not choices:
-                                        error = data.get('error', {})
-                                        if error:
-                                            log.error('Provider returned error (streaming): %s', error)
-                                            if save_to_chat:
-                                                try:
-                                                    await Chats.upsert_message_to_chat_by_id_and_message_id(
-                                                        metadata['chat_id'],
-                                                        metadata['message_id'],
-                                                        {
-                                                            'error': {'content': error},
-                                                        },
-                                                    )
-                                                except Exception:
-                                                    pass
-                                            await event_emitter(
-                                                {
-                                                    'type': 'chat:completion',
-                                                    'data': {
-                                                        'error': error,
+                                    if error:
+                                        await flush_pending_delta_data()
+                                        log.error('Provider returned error (streaming): %s', error)
+                                        if save_to_chat:
+                                            try:
+                                                await Chats.upsert_message_to_chat_by_id_and_message_id(
+                                                    metadata['chat_id'],
+                                                    metadata['message_id'],
+                                                    {
+                                                        'error': {'content': error},
                                                     },
-                                                }
-                                            )
+                                                )
+                                            except Exception:
+                                                pass
+                                        await event_emitter(
+                                            {
+                                                'type': 'chat:completion',
+                                                'data': {
+                                                    'error': error,
+                                                },
+                                            }
+                                        )
+
+                                    if not choices or choices[0].get('finish_reason') == 'error':
                                         continue
 
                                     delta = choices[0].get('delta', {})
@@ -2745,14 +2764,18 @@ async def process_chat_payload(request, form_data, user, metadata, model):
             if assistant_message_id:
                 assistant_message = await Chats.get_message_by_id_and_message_id(chat_id, assistant_message_id)
                 if assistant_message and (assistant_message.get('content') or assistant_message.get('output')):
-                    db_messages.append({k: v for k, v in assistant_message.items() if k in MESSAGE_REPLAY_KEYS})
+                    assistant_message = {k: v for k, v in assistant_message.items() if k in MESSAGE_REPLAY_KEYS}
+                    assistant_message['role'] = assistant_message.get('role') or 'assistant'
+                    db_messages.append(assistant_message)
 
             # Guided regeneration: show the model the reply it is asked to revise.
             regeneration_message_id = metadata.get('regeneration_message_id')
             if regeneration_message_id:
                 regenerated_message = await Chats.get_message_by_id_and_message_id(chat_id, regeneration_message_id)
                 if regenerated_message and (regenerated_message.get('content') or regenerated_message.get('output')):
-                    db_messages.append({k: v for k, v in regenerated_message.items() if k in MESSAGE_REPLAY_KEYS})
+                    regenerated_message = {k: v for k, v in regenerated_message.items() if k in MESSAGE_REPLAY_KEYS}
+                    regenerated_message['role'] = regenerated_message.get('role') or 'assistant'
+                    db_messages.append(regenerated_message)
 
             system_message = get_system_message(form_data.get('messages', []))
             form_data['messages'] = [system_message, *db_messages] if system_message else db_messages
@@ -2784,6 +2807,7 @@ async def process_chat_payload(request, form_data, user, metadata, model):
     if regeneration_prompt:
         form_data['messages'].append({'role': 'user', 'content': regeneration_prompt})
 
+    context_summary = None
     if is_saved_chat_id(chat_id) and user_message_id:
         if getattr(request.state, 'direct', False) and hasattr(request.state, 'model'):
             compaction_models = {
@@ -2806,12 +2830,6 @@ async def process_chat_payload(request, form_data, user, metadata, model):
                 compaction_models,
                 system_prompt,
             )
-            if context_summary:
-                form_data['messages'] = add_or_update_system_message(
-                    f'[CONVERSATION SUMMARY]\n{context_summary}',
-                    form_data['messages'],
-                    append=True,
-                )
         except Exception:
             log.exception('Context compaction failed; continuing with full chat history')
 
@@ -2837,6 +2855,13 @@ async def process_chat_payload(request, form_data, user, metadata, model):
             )  # Required to handle system prompt variables
         except Exception:
             pass
+
+    if context_summary:
+        form_data['messages'] = add_or_update_system_message(
+            f'[CONVERSATION SUMMARY]\n{context_summary}',
+            form_data['messages'],
+            append=True,
+        )
 
     form_data = await convert_url_images_to_base64(form_data, user=user)
 

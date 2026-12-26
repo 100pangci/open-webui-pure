@@ -66,6 +66,26 @@ def remove_open_webui_params(params: dict) -> dict:
     return params
 
 
+def normalize_payload_keys(payload: dict) -> dict:
+    """Drop keys that are also there in lowercase, in the payload and its messages."""
+    payload = {key: value for key, value in payload.items() if key == key.casefold() or key.casefold() not in payload}
+    if isinstance(payload.get('messages'), list):
+        payload['messages'] = [
+            normalize_payload_keys(message) if isinstance(message, dict) else message for message in payload['messages']
+        ]
+    return payload
+
+
+def strip_cache_control(payload: dict) -> None:
+    for message in payload.get('messages') or []:
+        content = message.get('content')
+        parts = content if isinstance(content, list) else []
+        for item in (message, *parts, *(message.get('tool_calls') or [])):
+            item.pop('cache_control', None)
+    for tool in payload.get('tools') or []:
+        tool.pop('cache_control', None)
+
+
 def apply_params_to_form_data(form_data: dict, model: dict, params: dict | None = None) -> dict:
     payload_params = form_data.pop('params', {}) or {}
     params = payload_params if params is None else dict(params)

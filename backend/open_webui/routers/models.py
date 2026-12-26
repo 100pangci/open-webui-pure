@@ -107,15 +107,19 @@ async def _verify_knowledge_file_access(
     knowledge_items: list | None,
     user,
     db: AsyncSession,
+    previous: list | None = None,
 ) -> None:
-    """Raise 403 if any knowledge item references a file the caller cannot read."""
+    """Raise 403 if any newly added knowledge item references a file the caller cannot read."""
     if not knowledge_items or user.role == 'admin':
         return
+    previous_file_ids = {
+        item.get('id') for item in previous or [] if isinstance(item, dict) and item.get('type') == 'file'
+    }
     for item in knowledge_items:
         if not isinstance(item, dict) or item.get('type') != 'file':
             continue
         file_id = item.get('id')
-        if not file_id:
+        if not file_id or file_id in previous_file_ids:
             continue
         if not await has_access_to_file(file_id, 'read', user, db=db):
             log.warning(
@@ -438,21 +442,6 @@ async def import_models(
                         # Should never be stored: heal bad exports/API payloads.
                         model_data['base_model_id'] = None
 
-                    # Defense-in-depth: skip models referencing inaccessible files
-                    try:
-                        await _verify_knowledge_file_access(
-                            (model_data.get('meta') or {}).get('knowledge'),
-                            user,
-                            db,
-                        )
-                    except HTTPException:
-                        log.warning(
-                            'import_models: user %s skipped model %s (knowledge file access denied)',
-                            user.id,
-                            model_id,
-                        )
-                        continue
-
                     existing_model = existing_models.get(model_id)
                     if existing_model:
                         # Enforce ownership/write-access before allowing overwrite
@@ -471,12 +460,10 @@ async def import_models(
                             and existing_model.base_model_id
                             and not model_data.get('base_model_id', existing_model.base_model_id)
                         ):
-                            log.warning(
-                                'import_models: user %s skipped model %s (cannot clear base model)',
-                                user.id,
-                                model_id,
+                            raise HTTPException(
+                                status_code=status.HTTP_401_UNAUTHORIZED,
+                                detail=ERROR_MESSAGES.UNAUTHORIZED,
                             )
-                            continue
 
                         # Update existing model
                         model_data['meta'] = {
@@ -502,6 +489,12 @@ async def import_models(
                                 updated_model.access_grants,
                                 'sharing.public_models',
                             )
+                        await _verify_knowledge_file_access(
+                            updated_model.meta.knowledge,
+                            user,
+                            db,
+                            existing_model.meta.knowledge,
+                        )
                         await Models.update_model_by_id(model_id, updated_model, db=db)
                     else:
                         # Insert new model
@@ -513,12 +506,10 @@ async def import_models(
 
                         if user.role != 'admin':
                             if not new_model.base_model_id:
-                                log.warning(
-                                    'import_models: user %s skipped model %s (no base model set)',
-                                    user.id,
-                                    model_id,
+                                raise HTTPException(
+                                    status_code=status.HTTP_401_UNAUTHORIZED,
+                                    detail=ERROR_MESSAGES.UNAUTHORIZED,
                                 )
-                                continue
 
                             if base_model_ids is None:
                                 base_model_ids = set()
@@ -546,6 +537,7 @@ async def import_models(
                             new_model.access_grants,
                             'sharing.public_models',
                         )
+                        await _verify_knowledge_file_access(new_model.meta.knowledge, user, db)
                         await Models.insert_new_model(user_id=user.id, form_data=new_model, db=db)
 
                     imported_ids.append(model_id)

@@ -99,12 +99,18 @@ def get_message_list(messages_map, message_id):
 
 
 def get_messages_content(messages: list[dict]) -> str:
-    return '\n'.join([f'{message["role"].upper()}: {get_content_from_message(message)}' for message in messages])
+    return '\n'.join(
+        [
+            f'{role.upper()}: {get_content_from_message(message) or ""}'
+            for message in messages
+            if (role := message.get('role'))
+        ]
+    )
 
 
 def get_last_user_message_item(messages: list[dict]) -> dict | None:
     for message in reversed(messages):
-        if message['role'] == 'user':
+        if message.get('role') == 'user':
             return message
     return None
 
@@ -284,16 +290,27 @@ def get_last_user_message(messages: list[dict]) -> str | None:
 
 def get_last_assistant_message(messages: list[dict]) -> str | None:
     for message in reversed(messages):
-        if message['role'] == 'assistant':
+        if message.get('role') == 'assistant':
             return get_content_from_message(message)
     return None
 
 
 def get_system_message(messages: list[dict]) -> dict | None:
     for message in messages:
-        if message['role'] == 'system':
+        if message.get('role') == 'system':
             return message
     return None
+
+
+def get_system_prompt_from_message(message: dict) -> str:
+    content = message.get('content')
+    if isinstance(content, list):
+        return '\n'.join(
+            item['text']
+            for item in content
+            if isinstance(item, dict) and item.get('type') == 'text' and item.get('text')
+        )
+    return get_content_from_message(message) or ''
 
 
 def merge_system_messages(messages: list[dict]) -> list[dict]:
@@ -305,34 +322,37 @@ def merge_system_messages(messages: list[dict]) -> list[dict]:
     insert their own system message; this function consolidates
     them.
     """
-    system_contents: list[str] = []
+    system_blocks: list[dict] = []
     other_messages: list[dict] = []
 
     for message in messages:
         if message.get('role') == 'system':
             content = message.get('content')
             if isinstance(content, list):
-                # Keep every text block: a system message split into several
-                # blocks must not lose all but the first.
-                content = '\n'.join(
-                    item['text'] for item in content if isinstance(item, dict) and item.get('type') == 'text'
+                system_blocks.extend(
+                    item
+                    for item in content
+                    if isinstance(item, dict) and item.get('type') == 'text' and item.get('text')
                 )
-            else:
-                content = get_content_from_message(message)
-            if content:
-                system_contents.append(content)
+            elif content := get_content_from_message(message):
+                system_blocks.append({'type': 'text', 'text': content})
         else:
             other_messages.append(message)
 
-    if not system_contents:
+    if not system_blocks:
         return other_messages
 
-    merged = {'role': 'system', 'content': '\n'.join(system_contents)}
+    merged = {'role': 'system', 'content': system_blocks}
+    # Prompt-cache markers only work on a content block, so keep the blocks when one is marked
+    if not any(block.get('cache_control') for block in system_blocks):
+        merged['content'] = get_system_prompt_from_message(merged)
     return [merged, *other_messages]
 
 
 def update_message_content(message: dict, content: str, append: bool = True) -> dict:
     if isinstance(message['content'], list):
+        # Shallow copies of the message share these blocks
+        message['content'] = [dict(item) for item in message['content']]
         # Append to the last text block, prepend to the first, and stop there:
         # writing into every block would duplicate the content.
         items = reversed(message['content']) if append else message['content']
@@ -418,15 +438,12 @@ def get_gravatar_url(email):
 # Lead the bits not into corruption but deliver them from
 # entropy, for the checksum and the glory are forever.
 def validate_email_format(email: str) -> bool:
-    # Whitespace never belongs in an address, and accepting trailing text would let
-    # "user@example.com invalid" through the admin edit form.
-    if not email or any(character.isspace() for character in email):
-        return False
+    return bool(re.fullmatch(r'[^@\s]+@(?:[^@\s.]+(?:\.[^@\s.]+)+|localhost)', email, re.IGNORECASE))
 
-    if email.endswith('@localhost'):
-        return True
 
-    return bool(re.fullmatch(r'[^@]+@[^@]+\.[^@]+', email))
+def limit_search_terms(terms: list) -> list:
+    """The first 12 different terms."""
+    return list(dict.fromkeys(terms))[:12]
 
 
 def json_text_variants(value: str) -> list[str]:

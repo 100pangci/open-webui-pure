@@ -33,7 +33,7 @@ from open_webui.env import (
     WEBUI_SECRET_KEY,
     pk,
 )
-from open_webui.models.auths import Auths
+from open_webui.models.auths import PLACEHOLDER_HASH, Auths
 from open_webui.models.config import Config
 from open_webui.models.users import Users
 from open_webui.utils.access_control import has_permission
@@ -198,6 +198,7 @@ def validate_password(password: str) -> bool:
 async def verify_password(plain_password: str, hashed_password: str) -> bool:
     """Verify a password using the algorithm encoded in its hash."""
     if not hashed_password:
+        await verify_password(plain_password, PLACEHOLDER_HASH)
         return False
 
     if hashed_password.startswith('$argon2'):
@@ -217,6 +218,7 @@ async def verify_password(plain_password: str, hashed_password: str) -> bool:
             hashed_password.encode('utf-8'),
         )
     except ValueError:
+        await verify_password(plain_password, PLACEHOLDER_HASH)
         return False
 
 
@@ -570,6 +572,7 @@ async def create_admin_user(email: str, password: str, name: str = 'Admin'):
     Returns the created user or None if creation failed.
     """
 
+    email = email.strip()
     if not email or not password:
         return None
 

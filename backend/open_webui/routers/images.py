@@ -40,6 +40,7 @@ from open_webui.utils.json_codec import JSONCodec
 from open_webui.utils.session_pool import get_session
 from open_webui.utils.ssrf import ssrf_safe_get
 from open_webui.utils.image_data import detect_image_content_type, image_request_headers
+from open_webui.utils.validate import IMAGE_FORMATS
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -107,7 +108,7 @@ def normalize_openai_edit_image_data_url(data_url: str) -> str:
         from PIL import Image, ImageOps
 
         image_bytes = base64.b64decode(encoded)
-        with Image.open(io.BytesIO(image_bytes)) as image:
+        with Image.open(io.BytesIO(image_bytes), formats=IMAGE_FORMATS) as image:
             orientation = image.getexif().get(274)
             needs_normalization = (
                 mime_type == 'image/mpo'
@@ -137,7 +138,7 @@ def normalize_openai_edit_image_data_url(data_url: str) -> str:
 
 def get_image_file_item(base64_string, param_name='image'):
     header, encoded = base64_string.split(',', 1)
-    mime_type = header.split(';')[0].lstrip('data:') or 'image/png'
+    mime_type = header.split(';')[0].removeprefix('data:') or 'image/png'
     image_data = base64.b64decode(encoded)
     extension = IMAGE_FILE_EXTENSIONS.get(mime_type.lower()) or mimetypes.guess_extension(mime_type) or '.png'
     return (
@@ -628,7 +629,11 @@ async def image_edits(
                     async with aiofiles.open(file_path, 'rb') as f:
                         file_bytes = await f.read()
                     image_data = base64.b64encode(file_bytes).decode('utf-8')
-                    mime_type, _ = mimetypes.guess_type(file_path)
+                    mime_type = (
+                        file_response.media_type
+                        if file_response.media_type and file_response.media_type != 'application/octet-stream'
+                        else mimetypes.guess_type(file_path)[0] or ''
+                    )
 
                     return f'data:{mime_type};base64,{image_data}'
             return data
