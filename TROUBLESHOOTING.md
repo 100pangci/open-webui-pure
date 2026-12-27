@@ -10,9 +10,11 @@ and audio do not exist here.
    container, not your machine:
 
    ```bash
-   podman exec -it open-webui curl -sS http://<provider-host>:<port>/v1/models \
-     -H "Authorization: Bearer $OPENAI_API_KEY"
+   podman exec open-webui sh -c 'curl -fsS "${OPENAI_API_BASE_URL%/}/models" -H "Authorization: Bearer $OPENAI_API_KEY"'
    ```
+
+   This checks the single provider configured through the container environment.
+   If connections were saved through the UI, check those entries separately.
 
 2. For a provider running on the host, use `host.containers.internal` or the
    host LAN IP (for example `http://192.168.1.20:8000/v1`), not `127.0.0.1`.
@@ -26,7 +28,7 @@ Set proxy variables before starting:
 
 ```bash
 export HTTPS_PROXY=http://host.containers.internal:3128
-./podman.sh update
+podman compose up -d --force-recreate
 ```
 
 - `127.0.0.1` inside the container is the container itself.
@@ -37,26 +39,37 @@ export HTTPS_PROXY=http://host.containers.internal:3128
 ## A feature returns 501 / "not available"
 
 Most optional features are compiled into the image at build time or installed
-as extras, and are absent by default:
+as extras. Run the Python commands from the root of this checkout so pip
+uses the local Pure project. For containers, set the build flag before
+rebuilding from source.
 
-| Feature                       | Enable with                                                                |
-| ----------------------------- | -------------------------------------------------------------------------- |
-| PostgreSQL                    | `WEBUI_ENABLE_POSTGRES=true` or `pip install "open-webui[postgres]"`       |
-| Redis                         | `WEBUI_ENABLE_REDIS=true` or `pip install "open-webui[redis]"`             |
-| Azure OpenAI / Entra ID token | `WEBUI_ENABLE_AZURE=true` or `pip install "open-webui[azure]"`             |
-| LDAP                          | `WEBUI_ENABLE_LDAP=true` or `pip install "open-webui[ldap]"`               |
-| Backend PDF export            | `WEBUI_ENABLE_PDF=true` or `pip install "open-webui[pdf]"`                 |
-| Admin code formatting         | `WEBUI_ENABLE_CODE_FORMAT=true` or `pip install "open-webui[code-format]"` |
-| Pillow image normalization    | `WEBUI_ENABLE_PILLOW=true` or `pip install "open-webui[pillow]"`           |
+| Feature                       | Enable with                                                       |
+| ----------------------------- | ----------------------------------------------------------------- |
+| PostgreSQL                    | `WEBUI_ENABLE_POSTGRES=true` or `pip install ".[postgres]"`       |
+| Redis                         | `WEBUI_ENABLE_REDIS=true` or `pip install ".[redis]"`             |
+| Azure OpenAI / Entra ID token | `WEBUI_ENABLE_AZURE=true` or `pip install ".[azure]"`             |
+| LDAP                          | `WEBUI_ENABLE_LDAP=true` or `pip install ".[ldap]"`               |
+| Backend PDF export            | `WEBUI_ENABLE_PDF=true` or `pip install ".[pdf]"`                 |
+| Admin code formatting         | `WEBUI_ENABLE_CODE_FORMAT=true` or `pip install ".[code-format]"` |
+| Pillow image normalization    | `WEBUI_ENABLE_PILLOW=true` or `pip install ".[pillow]"`           |
 
 Rebuild after changing a build arg: `./podman.sh update`.
 
 ## Data disappeared after an update
 
-The data lives in the Podman volume attached to `/app/backend/data`. It is
-preserved by `./podman.sh down` and `./podman.sh update`; only explicit volume
-removal (`podman volume rm open-webui_open-webui`) deletes it. Never delete the
-volume to "fix" a container problem.
+Inspect the existing container before removing it. The Compose key
+`open-webui` maps to a volume whose actual name depends on the project.
+
+```bash
+podman inspect open-webui --format '{{range .Mounts}}{{println .Name .Source .Destination}}{{end}}'
+podman volume ls
+```
+
+Locate the entry for `/app/backend/data`. If you moved the checkout or
+changed the Compose project name, check which volume was attached before
+the update. Keep both volumes until you have verified the data and a
+backup. See the [database compatibility guide](docs/db-compat.md) before
+restoring a database.
 
 ## Sessions are lost after every rebuild
 
@@ -73,13 +86,16 @@ container when only the image ID changed. Use:
 ./podman.sh update
 ```
 
-It rebuilds and recreates the container when the image differs. `podman.sh up`
-does the same check before starting.
+This rebuilds from the local checkout. For a published image, export
+`WEBUI_IMAGE`, run `podman pull "$WEBUI_IMAGE"` and then `./podman.sh up`.
+The wrapper compares local image IDs before starting.
 
 ## SQLite: slow browsing with a very large database
 
 The defaults (16 MiB page cache, 64 MiB mmap) are tuned for personal and small
-deployments. Raise them for large databases:
+deployments. The bundled Compose service does not forward these two
+variables. Set them in the backend environment or add them to the service’s
+`environment` mapping and recreate the container to apply them.
 
 ```bash
 DATABASE_SQLITE_PRAGMA_CACHE_SIZE=-65536   # KiB (SQLite convention)

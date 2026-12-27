@@ -78,16 +78,16 @@ Deliberate choices behind the numbers:
 
 ## Optional dependencies
 
-| Feature                | pip extra                 | requirements                           | build arg            |
-| ---------------------- | ------------------------- | -------------------------------------- | -------------------- |
-| PostgreSQL (Psycopg 3) | `open-webui[postgres]`    | `backend/requirements-postgres.txt`    | `ENABLE_POSTGRES`    |
-| Redis                  | `open-webui[redis]`       | `backend/requirements-redis.txt`       | `ENABLE_REDIS`       |
-| Azure / Entra ID       | `open-webui[azure]`       | `backend/requirements-azure.txt`       | `ENABLE_AZURE`       |
-| LDAP                   | `open-webui[ldap]`        | `backend/requirements-ldap.txt`        | `ENABLE_LDAP`        |
-| Backend PDF export     | `open-webui[pdf]`         | `backend/requirements-pdf.txt`         | `ENABLE_PDF`         |
-| Code formatting        | `open-webui[code-format]` | `backend/requirements-code-format.txt` | `ENABLE_CODE_FORMAT` |
-| Pillow normalization   | `open-webui[pillow]`      | `backend/requirements-pillow.txt`      | `ENABLE_PILLOW`      |
-| CLI (typer)            | `open-webui[cli]`         | `backend/requirements-cli.txt`         | —                    |
+| Feature                | pip extra        | requirements                           | build arg            |
+| ---------------------- | ---------------- | -------------------------------------- | -------------------- |
+| PostgreSQL (Psycopg 3) | `.[postgres]`    | `backend/requirements-postgres.txt`    | `ENABLE_POSTGRES`    |
+| Redis                  | `.[redis]`       | `backend/requirements-redis.txt`       | `ENABLE_REDIS`       |
+| Azure / Entra ID       | `.[azure]`       | `backend/requirements-azure.txt`       | `ENABLE_AZURE`       |
+| LDAP                   | `.[ldap]`        | `backend/requirements-ldap.txt`        | `ENABLE_LDAP`        |
+| Backend PDF export     | `.[pdf]`         | `backend/requirements-pdf.txt`         | `ENABLE_PDF`         |
+| Code formatting        | `.[code-format]` | `backend/requirements-code-format.txt` | `ENABLE_CODE_FORMAT` |
+| Pillow normalization   | `.[pillow]`      | `backend/requirements-pillow.txt`      | `ENABLE_PILLOW`      |
+| CLI (typer)            | `.[cli]`         | `backend/requirements-cli.txt`         | —                    |
 
 `backend/requirements-min.txt` is the only file installed by the default
 image. `backend/requirements-optional.txt` aggregates the rest.
@@ -99,16 +99,17 @@ image. `backend/requirements-optional.txt` aggregates the rest.
 # rate limiting, generated image types, changelog parsing, temporary-chat
 # ownership, Responses API conversion, database revision guard, Redis model
 # cache, upstream port regressions)
-PYTHONPATH=backend pytest backend/open_webui/test -q
+python -m pip install -r backend/requirements-min.txt pytest pytest-asyncio
+PYTHONPATH=backend python -m pytest backend/open_webui/test -q
 
-# frontend
+# frontend (Node.js 22)
+npm ci --force
 npm run test:frontend
 npm run build
 
-# container build and runtime
-./podman.sh build
+# local image build and runtime in an isolated test deployment
 ./podman.sh update
-curl --fail http://localhost:3000/health
+./podman.sh health
 ```
 
 Before shipping a change, check the retained flows: login, two-user
@@ -139,8 +140,9 @@ After a dependency or Dockerfile change, run `pip check` inside the image
 
 ## Data and volumes — hard rules
 
-- Data lives in the Podman volume `open-webui_open-webui`, mounted at
-  `/app/backend/data` (SQLite database, uploads, secret key).
+- Compose mounts its `open-webui` volume at `/app/backend/data` (SQLite
+  database, uploads, secret key). Verify the actual project-specific name
+  with `podman inspect open-webui` before moving a checkout or restoring data.
 - Never delete the volume. Never run `podman compose down -v` or
   `podman volume rm` to "fix" a container problem.
 - `WEBUI_SECRET_KEY_FILE=/app/backend/data/.webui_secret_key` must stay in

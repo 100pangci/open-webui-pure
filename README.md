@@ -118,10 +118,11 @@ podman compose down               # remove the container (volume preserved)
 
 `./podman.sh` is a thin wrapper around the same compose file with `up`,
 `build`, `update`, `restart`, `stop`, `down`, `logs`, `health` and `shell`.
-Use `./podman.sh update` to upgrade: plain `podman compose up` does not
-recreate a container when only the image ID changed, while the script detects
-that and forces a recreate. The data volume (`open-webui_open-webui`) is never
-removed by the script or by `down`.
+For **local builds**, `./podman.sh update` rebuilds the image and compares
+its ID with the running container. A changed ID triggers recreation. The
+Compose volume key is `open-webui`, mounted at `/app/backend/data`. Keep
+the Compose project name stable across upgrades so the same volume is
+attached. See [volume troubleshooting](TROUBLESHOOTING.md#data-disappeared-after-an-update).
 
 Pure keeps its own Alembic history and only upgrades databases whose
 `alembic_version` belongs to that history. A database migrated by upstream
@@ -138,13 +139,20 @@ WEBUI_ENABLE_POSTGRES=true WEBUI_ENABLE_REDIS=true ./podman.sh update
 
 #### Prebuilt images
 
-Multi-arch images (amd64/arm64) are published to Docker Hub on version tags:
-`docker.io/ywpc05/open-webui-pure` (`latest`, `X.Y.Z`, `X.Y`, `vX.Y.Z`,
-`main`, `git-<sha>`). Use the published image instead of building:
+The [image workflow](.github/workflows/docker.yaml) publishes amd64 and
+arm64 images. Pushes to `main` update `:main`. Version tags such as
+`vX.Y.Z` publish the tag and semantic version aliases (`X.Y.Z`, `X.Y`),
+and the workflow enables `:latest` for `v*` tags. Builds also carry a
+`git-<sha>` tag.
+
+To start or refresh a **prebuilt image**, pull the selected tag first.
+The wrapper's `update` command builds from your local checkout.
 
 ```bash
 export WEBUI_IMAGE=docker.io/ywpc05/open-webui-pure:latest
-podman compose up -d            # pulls the image and skips the local build
+podman pull "$WEBUI_IMAGE"
+./podman.sh up
+./podman.sh health
 ```
 
 `WEBUI_IMAGE` can point at any compatible image; it defaults to the locally
@@ -154,7 +162,7 @@ built `localhost/open-webui:pure`. The Pure Image workflow needs the
 
 ### From source
 
-Python 3.11 or 3.12. Do **not** `pip install open-webui` — that installs the
+Use Python 3.11 or 3.12 and Node.js 22 (the frontend CI version). Do **not** `pip install open-webui` — that installs the
 official PyPI package, not this fork.
 
 ```bash
@@ -179,9 +187,13 @@ port/host, SQLite tuning, PostgreSQL, Redis, OAuth/LDAP, proxy, TLS).
 ### Development
 
 ```bash
-npm ci
-npm run dev        # Vite dev server, proxies /api and /openai to :8080
+npm ci --force
+npm run dev
 ```
+
+[Vite](vite.config.ts) forwards `/api`, `/openai`, `/oauth` and `/ws` to
+`http://localhost:8080` by default. For a backend on the default Compose
+host port, run `WEBUI_BACKEND_URL=http://localhost:3000 npm run dev`.
 
 ## Tests
 
@@ -189,9 +201,11 @@ npm run dev        # Vite dev server, proxies /api and /openai to :8080
 # backend (SSRF, compression, rate limiting, image types, changelog,
 # temporary-chat ownership, Responses API conversion, database revision guard,
 # Redis model cache, upstream port regressions)
-PYTHONPATH=backend pytest backend/open_webui/test -q
+python -m pip install -r backend/requirements-min.txt pytest pytest-asyncio
+PYTHONPATH=backend python -m pytest backend/open_webui/test -q
 
-# frontend
+# frontend (Node.js 22)
+npm ci --force
 npm run test:frontend
 npm run build
 ```
