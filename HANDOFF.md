@@ -78,8 +78,8 @@ Deliberate choices behind the numbers:
 
 ## Optional dependencies
 
-| Feature                | pip extra                 | requirements                           | build arg            |
-| ---------------------- | ------------------------- | -------------------------------------- | -------------------- |
+| Feature                | pip extra        | requirements                           | build arg            |
+| ---------------------- | ---------------- | -------------------------------------- | -------------------- |
 | PostgreSQL (Psycopg 3) | `.[postgres]`    | `backend/requirements-postgres.txt`    | `ENABLE_POSTGRES`    |
 | Redis                  | `.[redis]`       | `backend/requirements-redis.txt`       | `ENABLE_REDIS`       |
 | Azure / Entra ID       | `.[azure]`       | `backend/requirements-azure.txt`       | `ENABLE_AZURE`       |

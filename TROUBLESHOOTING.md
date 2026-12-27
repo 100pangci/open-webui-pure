@@ -43,8 +43,8 @@ as extras. Run the Python commands from the root of this checkout so pip
 uses the local Pure project. For containers, set the build flag before
 rebuilding from source.
 
-| Feature                       | Enable with                                                                |
-| ----------------------------- | -------------------------------------------------------------------------- |
+| Feature                       | Enable with                                                       |
+| ----------------------------- | ----------------------------------------------------------------- |
 | PostgreSQL                    | `WEBUI_ENABLE_POSTGRES=true` or `pip install ".[postgres]"`       |
 | Redis                         | `WEBUI_ENABLE_REDIS=true` or `pip install ".[redis]"`             |
 | Azure OpenAI / Entra ID token | `WEBUI_ENABLE_AZURE=true` or `pip install ".[azure]"`             |
